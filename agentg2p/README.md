@@ -97,6 +97,7 @@ The dictionaries and models (1.6 GB in total) are on the [v0.1.0 release](https:
 - **More than one dictionary:** Most languages have more than one dictionary. Each dictionary has its own transcription convention, for example the MFA phone set, or WikiPron broad or narrow IPA.
 - **Default dictionary:** The default is the largest IPA dictionary for the language. An ARPAbet, jamo, pinyin or Prosodylab dictionary is never the default.
 - **Specific dictionary:** If the convention is important, use `dictionary=` or `source=`. The lookup and the models always use the same dictionary. Thus the output always has one convention.
+- **Language code or dictionary name:** Some Charsiu dictionaries have a language code as name, for example `rus`. A language code always gives the default dictionary of the language. Thus `rus`, `ru` and `Russian` give the same dictionary. To use the Charsiu dictionary, give its ID: `dictionary="charsiu/rus"`.
 
 ## How agentg2p divides text
 

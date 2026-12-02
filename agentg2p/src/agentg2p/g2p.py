@@ -57,8 +57,10 @@ class G2P:
     >>> g2p.word("Morgen")                  # phones of one word
 
     lang: a language code or English name. G2P uses the default dictionary of the language.
+        A language code has priority over a dictionary name: "rus" gives Russian, not "charsiu/rus".
     dictionary: a dictionary ID, for example "mfa/german_mfa". It has priority over ``lang``.
     source: use only the dictionaries from this source or source tag ("mfa", "wikipron-broad").
+        If the dictionary has a different source, G2P raises KeyError.
     backend: "auto" (the backend that the build selected for this dictionary),
         "fst", "byt5" (the ByT5 model that the build selected, or the pooled
         model), or a model name, for example "byt5-pooled".

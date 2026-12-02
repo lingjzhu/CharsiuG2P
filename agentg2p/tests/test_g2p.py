@@ -47,6 +47,7 @@ def make_bundle(root: Path) -> None:
                     entry("cmn", "cmn", 0, "fst", None, {}),
                     entry("arpa", "eng-us", 99, "fst", None, {}, source_tag="mfa-arpa"),
                     entry("eng_us", "eng-us", 5, "fst", None, {}),
+                    entry("eng", "eng-us", 1, "fst", None, {}),  # a code as name, as in Charsiu
                 ]}
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -113,6 +114,19 @@ class G2PTest(unittest.TestCase):
         self.assertEqual(cat.resolve("deu_small").id, "toy/deu_small")
         with self.assertRaises(KeyError):
             cat.resolve("xx-unknown")
+
+    def test_code_has_priority_over_dictionary_name(self):
+        cat = Catalog(self.root)
+        self.assertEqual(cat.resolve("eng").id, "toy/eng_us")         # same as "en", not toy/eng
+        self.assertEqual(cat.resolve("eng", source="mfa-arpa").id, "toy/arpa")
+        self.assertEqual(cat.resolve("toy/eng").id, "toy/eng")
+        self.assertEqual(cat.resolve(dictionary="eng").id, "toy/eng")
+        for tag in cat.languages():                                    # the UI default is the library default
+            self.assertEqual(cat.resolve(tag).id, cat.candidates(tag)[0].id, tag)
+        with self.assertRaises(KeyError):
+            cat.resolve("deu_small", source="mfa-arpa")
+        with self.assertRaises(KeyError):
+            cat.resolve(dictionary="toy/deu", source="mfa-arpa")
 
     def test_backend_override(self):
         g = G2P("abc", data_dir=self.root, backend="byt5")

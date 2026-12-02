@@ -148,8 +148,7 @@ class Catalog:
             return exact
         return [d for d in self.dictionaries if d.lang.startswith(tag + "-")]
 
-    def candidates(self, lang: str) -> List[DictionaryInfo]:
-        """Return the dictionaries for a language name or code, with the best default first."""
+    def _match(self, lang: str, fallback: bool = True) -> List[DictionaryInfo]:
         tag = normalize_code(lang)
         base, _, variety = tag.partition("-")
         if variety:
@@ -160,9 +159,13 @@ class Catalog:
                 found = self._by_tag(f"{member}-{variety}" if variety else member)
                 if found:
                     break
-        if not found and variety:
-            found = self.candidates(base)
-        return sorted(found, key=self._rank)
+        if not found and variety and fallback:
+            found = self._match(base)
+        return found
+
+    def candidates(self, lang: str) -> List[DictionaryInfo]:
+        """Return the dictionaries for a language name or code, with the best default first."""
+        return sorted(self._match(lang), key=self._rank)
 
     @staticmethod
     def _rank(d: DictionaryInfo):
@@ -171,15 +174,28 @@ class Catalog:
 
     def resolve(self, lang: Optional[str] = None, dictionary: Optional[str] = None,
                 source: Optional[str] = None) -> DictionaryInfo:
+        """Return the dictionary for ``dictionary``, or the default dictionary for ``lang``.
+
+        A language code has priority over a dictionary name. Many Charsiu
+        dictionaries have a language code as name ("rus", "ice"). Thus "rus"
+        gives the default Russian dictionary, the same as "ru" and "Russian".
+        ``lang`` gives a dictionary by its ID, or by a name that is not a
+        language. ``source`` is a filter also for a dictionary that you name.
+        """
         if dictionary:
             d = self.by_id.get(dictionary) or self.by_name.get(dictionary)
             if d is None:
                 raise KeyError(f"unknown dictionary {dictionary!r}; see agentg2p.dictionaries()")
-            return d
-        if not lang:
+        elif not lang:
             raise ValueError("give a language (e.g. 'deu', 'de' or 'German') or a dictionary id")
-        if lang in self.by_id or lang in self.by_name:
-            return self.by_id.get(lang) or self.by_name[lang]
+        else:
+            d = self.by_id.get(lang)
+            if d is None and lang in self.by_name and not self._match(lang, fallback=False):
+                d = self.by_name[lang]
+        if d is not None:
+            if source and source not in (d.source, d.source_tag):
+                raise KeyError(f"dictionary {d.id!r} is not from source {source!r}")
+            return d
         found = self.candidates(lang)
         if source:
             found = [d for d in found if source in (d.source, d.source_tag)]

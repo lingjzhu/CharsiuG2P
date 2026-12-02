@@ -4,6 +4,7 @@
 
 ## 0.1.2 (not released)
 
+- Fix: an ISO 639-3 or ISO 639-2/B code gave the Charsiu dictionary with that name, not the default dictionary of the language. For example, `rus` gave `charsiu/rus`, but `ru` and `Russian` gave `mfa/russian_mfa`. 50 codes had this problem, for example `jpn`, `ice` and `eng-uk`. Now a language code has priority over a dictionary name, and the library and the desktop window select the same default. `source=` is now a filter also for a dictionary that you name.
 - New desktop window, `agentg2p ui`, for persons who do not write code:
   - The window has four views: Transcribe, Word list (TXT, CSV or TSV input, TSV output), Compare (one word in all dictionaries of a language) and Dictionaries (show and download).
   - Each word shows its source (dictionary, FST or ByT5). The window flags letters that a model does not use. It also flags numbers, because agentg2p does not transcribe numbers.

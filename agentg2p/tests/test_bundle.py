@@ -51,6 +51,16 @@ class BundleTest(unittest.TestCase):
             self.assertTrue(g.info.lang == tag or g.info.lang.startswith(tag + "-"), (code, g.info.id))
             self.assertNotIn(g.info.source_tag, {"mfa-arpa", "mfa-jamo"})
 
+    def test_codes_have_priority_over_charsiu_names(self):
+        cat = agentg2p.assets.Catalog(BUNDLE)
+        for code in ["rus", "jpn", "ice", "cze", "eng-uk"] + cat.languages():
+            self.assertEqual(cat.resolve(code).id, cat.candidates(code)[0].id, code)
+        self.assertEqual(cat.resolve("rus").id, cat.resolve("ru").id)
+        self.assertEqual(cat.resolve("rus").id, cat.resolve("Russian").id)
+        self.assertEqual(cat.resolve("rus", source="mfa").source, "mfa")
+        self.assertEqual(cat.resolve("charsiu/rus").id, "charsiu/rus")
+        self.assertEqual(cat.resolve("deu_latn_broad").id, "wiktionary/deu_latn_broad")
+
     def test_lookup_and_models(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
