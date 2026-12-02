@@ -1,16 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Downloading the data bundle from the GitHub release.
+"""Download the data from the GitHub release.
 
-The release holds ``manifest.json`` plus one archive per dictionary
-(``dict__<source>__<name>.tar``: its lexicon and FST) and one per ByT5 model
-(``byt5__<condition>.tar``). The manifest lists every archive with its size and
-SHA-256. Archives are fetched only when needed, checked, and unpacked into the
-data folder (default ``~/.cache/agentg2p``).
+The release contains ``manifest.json``, one archive for each dictionary
+(``dict__<source>__<name>.tar``: its lexicon and FST) and one archive for each
+ByT5 model (``byt5__<condition>.tar``). The manifest gives the size and the
+SHA-256 of each archive. agentg2p downloads an archive only when it first uses
+the data in it. Then it checks the archive and unpacks it into the data folder
+(default ``~/.cache/agentg2p``).
 
-Environment:
-- AGENTG2P_DATA: data folder.
-- AGENTG2P_OFFLINE=1: never download.
-- AGENTG2P_DATA_URL: base URL of the release files (default: the GitHub release).
+Environment variables:
+- AGENTG2P_DATA: the data folder.
+- AGENTG2P_OFFLINE=1: no downloads.
+- AGENTG2P_DATA_URL: the base URL of the release files (default: the GitHub release).
 """
 
 import hashlib
@@ -55,11 +56,12 @@ def _log(msg: str, quiet: bool) -> None:
 
 
 def _urlopen(req):
-    """Opens with the system's certificates, then certifi's if those fail to verify.
+    """Open the URL with the system certificates. If they fail, use the certifi certificates.
 
-    python.org's macOS Python, for one, has no usable system certificates until
-    "Install Certificates.command" is run; certifi covers that case, and trying the
-    system store first keeps corporate CAs working.
+    For example, the macOS Python from python.org has no usable system
+    certificates until you run "Install Certificates.command". The certifi
+    certificates operate in this case. The system certificates go first,
+    because a company CA can be only in the system certificate store.
     """
     try:
         return urllib.request.urlopen(req, timeout=60)
@@ -93,7 +95,7 @@ def _fetch(name: str, dest: Path, quiet: bool = False, size: Optional[int] = Non
 
 
 def fetch_manifest(data_dir: Optional[Union[str, Path]] = None, quiet: bool = False) -> Path:
-    """Downloads manifest.json into the data folder (replacing an older one)."""
+    """Download manifest.json into the data folder. It replaces an older manifest."""
     data_dir = Path(data_dir) if data_dir else default_data_dir()
     path = data_dir / "manifest.json"
     _fetch("manifest.json", path, quiet)
@@ -114,7 +116,7 @@ def _sha256(path: Path) -> str:
 
 
 def _safe_extract(archive: Path, data_dir: Path) -> List[str]:
-    """Unpacks regular files only, refusing absolute paths and '..'."""
+    """Unpack only regular files. Raise DownloadError for other member types, absolute paths and '..'."""
     written = []
     with tarfile.open(archive) as tar:
         for member in tar.getmembers():
@@ -135,7 +137,7 @@ def _safe_extract(archive: Path, data_dir: Path) -> List[str]:
 
 
 def fetch_asset(name: str, data_dir: Union[str, Path], manifest: dict, quiet: bool = False) -> None:
-    """Downloads one release archive, checks its SHA-256 and unpacks it."""
+    """Download one release archive, check its SHA-256 and unpack it."""
     data_dir = Path(data_dir)
     info = manifest.get("release", {}).get("assets", {}).get(name)
     if info is None:
@@ -152,13 +154,14 @@ def fetch_asset(name: str, data_dir: Union[str, Path], manifest: dict, quiet: bo
 def download(*langs: str, dictionaries: Iterable[str] = (), all_dictionaries: bool = False,
              neural: Optional[bool] = None, data_dir: Optional[Union[str, Path]] = None,
              quiet: bool = False) -> Path:
-    """Downloads data ahead of time (otherwise it is fetched on first use).
+    """Download data before you use it. Without this call, agentg2p downloads data when it first uses it.
 
-    ``langs``: languages (code or name); each gets its default dictionary.
-    ``dictionaries``: dictionary ids. ``all_dictionaries``: everything (about 1.5 GB).
-    ``neural``: also fetch the ByT5 models these dictionaries use; by default
-    only if torch and transformers are installed.
-    Returns the data folder.
+    ``langs``: languages (code or name). agentg2p downloads the default dictionary of each language.
+    ``dictionaries``: dictionary IDs.
+    ``all_dictionaries``: all dictionaries (approximately 1.5 GB).
+    ``neural``: also download the ByT5 models that these dictionaries use. The
+    default is True only if torch and transformers are installed.
+    Return the data folder.
     """
     from . import byt5
     from .assets import Catalog

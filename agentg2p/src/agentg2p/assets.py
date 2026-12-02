@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Finding the data bundle and choosing a dictionary for a language.
+"""Find the data folder, and select a dictionary for a language.
 
-The data bundle is a folder with manifest.json, lexicons/, fst/ and byt5/. It
-is looked for in, in order: the ``data_dir`` argument, $AGENTG2P_DATA and
-~/.cache/agentg2p. If there is none, the manifest is downloaded from the GitHub
-release (see remote.py), and dictionaries and models follow on first use.
+The data folder contains manifest.json, lexicons/, fst/ and byt5/. agentg2p
+uses the first of these folders that contains manifest.json: the ``data_dir``
+argument, $AGENTG2P_DATA, ~/.cache/agentg2p. If you give ``data_dir``,
+agentg2p uses only that folder. If no folder contains manifest.json, agentg2p
+downloads it from the GitHub release (refer to remote.py). agentg2p downloads
+the dictionaries and models when it first uses them.
 """
 
 import json
@@ -25,7 +27,7 @@ _VARIETY_ALIASES = {"gb": "uk", "419": "la", "tw": "tw", "hk": "hk"}
 
 
 class DataNotFound(FileNotFoundError):
-    pass
+    """agentg2p cannot find the data, or cannot download it."""
 
 
 def candidate_dirs(explicit: Optional[Union[str, Path]] = None) -> List[Path]:
@@ -39,6 +41,7 @@ def candidate_dirs(explicit: Optional[Union[str, Path]] = None) -> List[Path]:
 
 
 def find_data_dir(explicit: Optional[Union[str, Path]] = None) -> Path:
+    """Return the data folder. If no folder contains manifest.json, download it."""
     tried = candidate_dirs(explicit)
     for d in tried:
         if (d / "manifest.json").is_file():
@@ -58,6 +61,8 @@ def find_data_dir(explicit: Optional[Union[str, Path]] = None) -> Path:
 
 @dataclass
 class DictionaryInfo:
+    """One dictionary in the manifest: its ID, language, size, files, backend and scores."""
+
     id: str
     source: str
     name: str
@@ -110,7 +115,7 @@ class Catalog:
         return (self.path(self.models[name]["path"]) / "model.safetensors").is_file()
 
     def ensure_dictionary(self, d: DictionaryInfo) -> None:
-        """Downloads the dictionary's lexicon and FST if they are missing."""
+        """Download the lexicon and FST of the dictionary, if they are not in the data folder."""
         if self.installed(d):
             return
         if not d.asset:
@@ -121,7 +126,7 @@ class Catalog:
             raise DataNotFound(f"{d.id}: {e}") from e
 
     def ensure_model(self, name: str) -> bool:
-        """Downloads a ByT5 model if missing; False if it can't be had."""
+        """Download a ByT5 model if it is not in the data folder. Return True if the model is available."""
         if self.model_installed(name):
             return True
         asset = self.models[name].get("asset")
@@ -144,7 +149,7 @@ class Catalog:
         return [d for d in self.dictionaries if d.lang.startswith(tag + "-")]
 
     def candidates(self, lang: str) -> List[DictionaryInfo]:
-        """Dictionaries for a language name or code, best default first."""
+        """Return the dictionaries for a language name or code, with the best default first."""
         tag = normalize_code(lang)
         base, _, variety = tag.partition("-")
         if variety:

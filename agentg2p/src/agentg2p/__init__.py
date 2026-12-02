@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
-"""agentg2p: grapheme-to-phoneme conversion for 700+ pronunciation dictionaries.
+"""agentg2p: grapheme-to-phoneme (G2P) conversion with 717 pronunciation dictionaries.
 
-Words are looked up in the dictionary first. Words not in it are transcribed by
-the model that scored better on that dictionary's held-out test set: a
-Phonetisaurus FST (decoded in pure Python + numpy) or a ByT5 model (needs the
-optional torch + transformers). Data is downloaded from the GitHub release on
-first use (or ahead of time with ``agentg2p.download("de")``).
+agentg2p finds each word in the dictionary first. For a word that is not in
+the dictionary, it uses a trained model. Each dictionary uses the model with
+the better score on its held-out test set. This model is a Phonetisaurus FST
+(decoded with Python and numpy only) or a ByT5 model (torch and transformers
+are necessary). agentg2p downloads data from the GitHub release when it first
+uses the data. To download data before you use it, use
+``agentg2p.download("de")``.
 
     import agentg2p
-    agentg2p.transcribe("Guten Morgen", "de")       # 'ɡuːtən mɔʁɡən' (example)
+    agentg2p.transcribe("Guten Morgen", "de")       # 'ɡuːtʰn̩ mɔʁŋ'
     g2p = agentg2p.G2P("German")
     g2p("Guten Morgen")                              # tokens with phones and source
-    agentg2p.languages()                             # language tags with a dictionary
-    agentg2p.dictionaries("eng")                     # every English dictionary
+    agentg2p.languages()                             # language tags that have a dictionary
+    agentg2p.dictionaries("eng")                     # all English dictionaries
 """
 
 from functools import lru_cache
@@ -38,24 +40,27 @@ def _cached(lang, dictionary, source, backend, data_dir) -> G2P:
 
 def load(lang: Optional[str] = None, *, dictionary: Optional[str] = None, source: Optional[str] = None,
          backend: str = "auto", data_dir: Optional[Union[str, Path]] = None) -> G2P:
-    """A cached G2P for a language (code or English name) or a dictionary id."""
+    """Return a cached G2P for a language (code or English name) or a dictionary ID."""
     return _cached(lang, dictionary, source, backend, str(data_dir) if data_dir else None)
 
 
 def transcribe(text: str, lang: Optional[str] = None, **kwargs) -> str:
-    """One-call transcription; keyword arguments go to ``load`` and ``G2P.transcribe``."""
+    """Return the pronunciation of ``text`` as one string.
+
+    The keyword arguments go to ``load`` and ``G2P.transcribe``.
+    """
     load_keys = {"dictionary", "source", "backend", "data_dir"}
     g2p = load(lang, **{k: v for k, v in kwargs.items() if k in load_keys})
     return g2p.transcribe(text, **{k: v for k, v in kwargs.items() if k not in load_keys})
 
 
 def languages(data_dir: Optional[Union[str, Path]] = None) -> List[str]:
-    """Language tags (ISO 639-3, sometimes with a variety) that have a dictionary."""
+    """Return the language tags (ISO 639-3, sometimes with a variety) that have a dictionary."""
     return get_catalog(data_dir).languages()
 
 
 def dictionaries(lang: Optional[str] = None,
                  data_dir: Optional[Union[str, Path]] = None) -> List[DictionaryInfo]:
-    """Every dictionary, or those for one language (the default first)."""
+    """Return all dictionaries, or the dictionaries for one language (the default first)."""
     catalog = get_catalog(data_dir)
     return catalog.candidates(lang) if lang else list(catalog.dictionaries)

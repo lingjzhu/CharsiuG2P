@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """The agentg2p desktop window: ``agentg2p ui``.
 
-A local server (server.py) serves the interface in static/ and answers its
-calls with the library. ``agentg2p ui`` shows it in a native window
-(pywebview); ``agentg2p ui --browser`` opens it in the default browser instead.
+A local server (server.py) sends the interface in static/ to the window. The
+server uses the library to answer the calls of the interface. ``agentg2p ui``
+shows the interface in a native window (pywebview). ``agentg2p ui --browser``
+opens it in the default browser.
 """
 
 import argparse
@@ -17,7 +18,7 @@ __all__ = ["main", "start_server"]
 
 
 def start_server(port: int = 0, data_dir=None) -> UIServer:
-    """Starts the server on 127.0.0.1 in a background thread and returns it."""
+    """Start the server on 127.0.0.1 in a background thread, and return the server."""
     server = UIServer(Api(data_dir), port)
     threading.Thread(target=server.serve_forever, name="agentg2p-ui", daemon=True).start()
     return server
@@ -38,10 +39,10 @@ def _browser(server: UIServer, open_it: bool) -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="agentg2p ui", description="Open the agentg2p window.")
-    p.add_argument("--browser", action="store_true", help="open in the default browser instead")
+    p.add_argument("--browser", action="store_true", help="open the interface in the default browser, not in a window")
     p.add_argument("--no-open", action="store_true", help="with --browser: only print the address")
-    p.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
-    p.add_argument("--data-dir", help="data folder (default: $AGENTG2P_DATA, else ~/.cache/agentg2p)")
+    p.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free port)")
+    p.add_argument("--data-dir", help="data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p)")
     args = p.parse_args(argv)
 
     server = start_server(args.port, args.data_dir)

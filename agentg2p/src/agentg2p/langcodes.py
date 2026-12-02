@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Language names and codes -> the ISO 639-3 based tags the dictionaries use.
+"""Change language names and codes into the ISO 639-3 tags of the dictionaries.
 
-Dictionary tags are ISO 639-3 codes (WikiPron's choice), sometimes with a
-variety: "eng-us", "por-br", "cmn-tw". Users may instead give an ISO 639-1
-code ("de"), an ISO 639-2/B code ("ger"), or an English name ("German").
-Macrolanguage codes fall back to their members ("zho" -> "cmn", "yue", ...).
+The dictionary tags are ISO 639-3 codes (the WikiPron convention). Some tags
+also have a variety: "eng-us", "por-br", "cmn-tw". A user can also give an ISO
+639-1 code ("de"), an ISO 639-2/B code ("ger") or an English name ("German").
+For a macrolanguage code, agentg2p uses its member languages, in sequence
+("zho" -> "cmn", "yue", ...).
 """
 
 from typing import Dict, List
@@ -80,7 +81,10 @@ CODE_NAMES.update({"cmn": "Mandarin", "yue": "Cantonese", "nan": "Min Nan", "hbs
 
 
 def normalize_code(code: str) -> str:
-    """'DE' -> 'deu', 'en_US' -> 'eng-us', 'German' -> 'deu', 'pt-BR' -> 'por-br'."""
+    """Return the dictionary tag for a language code or name.
+
+    'DE' -> 'deu', 'en_US' -> 'eng-us', 'German' -> 'deu', 'pt-BR' -> 'por-br'.
+    """
     raw = code.strip()
     low = raw.lower().replace("_", "-")
     if low in NAMES:

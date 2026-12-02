@@ -1,19 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Splitting running text into the units a pronunciation dictionary knows.
+"""Divide text into the units that a pronunciation dictionary contains.
 
-1. ``split_spans``: text -> word spans and the rest (spaces, punctuation, digits).
-   A word is a run of letters and combining marks, plus apostrophes, hyphens,
-   middle dots, ZWJ/ZWNJ and Hebrew geresh inside it.
-2. ``Segmenter.units``: word spans -> lookup units, using the lexicon:
-   - several words that form one dictionary entry ("ice cream", Vietnamese
-     syllables) are merged, longest match first;
-   - a span with an edge apostrophe or hyphen keeps it only if the dictionary
-     has that form ('cause), otherwise the mark becomes punctuation;
-   - an unknown hyphenated compound is split at its hyphens;
-   - scripts written without spaces (Han, kana, Thai, Lao, Khmer, Myanmar) are
-     segmented into dictionary words by dynamic programming: the fewest
-     characters left unmatched, then the fewest pieces. Runs of unmatched
-     characters stay together and go to the model.
+1. ``split_spans`` divides text into word spans and other spans (spaces,
+   punctuation, digits). A word is a sequence of letters and combining marks.
+   Apostrophes, hyphens, middle dots, ZWJ/ZWNJ and Hebrew geresh can also occur
+   between its letters.
+2. ``Segmenter.units`` changes word spans into lookup units, with the lexicon:
+   - If a sequence of words is one dictionary entry ("ice cream", Vietnamese
+     syllables), the words become one unit. The longest entry has priority.
+   - A span keeps an apostrophe or hyphen at its start or end only if the
+     dictionary contains that form ('cause). If not, the mark becomes punctuation.
+   - If a hyphenated compound is not in the dictionary, the segmenter divides
+     it at its hyphens.
+   - The segmenter divides scripts without spaces (Han, kana, Thai, Lao, Khmer,
+     Myanmar) into dictionary words, with dynamic programming. The best result
+     has the fewest characters that are not in the dictionary, then the fewest
+     pieces. Adjacent characters that are not in the dictionary stay together,
+     and the model transcribes them.
 """
 
 import unicodedata
@@ -54,10 +57,12 @@ def is_word_char(ch: str) -> bool:
 class Token:
     """One piece of the input text.
 
-    ``phones`` is None for spaces, punctuation and digits, and for words no
-    backend could transcribe. ``source`` says where the phones came from:
-    "lexicon", "fst" or "byt5". ``form`` is the dictionary entry used, or the
-    string sent to the model.
+    ``phones`` is None for spaces, punctuation and digits. It is also None for
+    a word that no backend can transcribe. ``source`` shows where the phones
+    come from: "lexicon" (the dictionary), "fst" or "byt5". ``form`` is the
+    dictionary entry that agentg2p used, or the text that it sent to the model.
+    ``variants`` contains all dictionary pronunciations of the word, or the
+    one model result.
     """
     text: str
     is_word: bool
@@ -68,7 +73,7 @@ class Token:
 
 
 def split_spans(text: str) -> List[Tuple[str, bool]]:
-    """(substring, is_word) pieces that concatenate back to ``text``."""
+    """Return (substring, is_word) pieces. Together, in sequence, the pieces are equal to ``text``."""
     spans: List[Tuple[str, bool]] = []
     i, n = 0, len(text)
     while i < n:
@@ -100,7 +105,7 @@ class Segmenter:
         return self.lexicon is not None and self.lexicon.find(s) is not None
 
     def units(self, text: str) -> List[Token]:
-        """Tokens for ``text``; word tokens still need phones."""
+        """Return the tokens of ``text``. The word tokens do not have phones yet."""
         spans = split_spans(text)
         tokens: List[Token] = []
         i = 0
@@ -121,7 +126,10 @@ class Segmenter:
         return tokens
 
     def _merge_words(self, spans, i) -> Optional[Tuple[str, int]]:
-        """Longest run of words, separated by single spaces, that is one dictionary entry."""
+        """Return (form, end) for the longest word sequence that is one dictionary entry, or None.
+
+        The words must have one space between them.
+        """
         if self.lexicon is None or self.lexicon.max_words < 2:
             return None
         words = [spans[i][0]]
@@ -179,7 +187,11 @@ class Segmenter:
         return [Token(span, True)]
 
     def segment(self, span: str) -> List[str]:
-        """Dictionary-based segmentation: fewest unmatched characters, then fewest pieces."""
+        """Divide a span into dictionary words.
+
+        The best result has the fewest characters that are not in the dictionary, then the
+        fewest pieces.
+        """
         n = len(span)
         max_len = min(MAX_SEGMENT_CHARS, self.lexicon.max_chars if self.lexicon else 1)
         inf = (n + 1, n + 1)

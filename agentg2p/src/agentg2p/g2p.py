@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """The G2P pipeline: dictionary lookup first, then a trained model.
 
-For each word the dictionary is tried first (forgiving about case and
-apostrophes). Words it lacks go to the dictionary's backend, which the build
-chose per dictionary as the model with the lower test PER in the benchmarks:
-the Phonetisaurus FST trained on that dictionary, or a ByT5 model (pooled or
-per-source) prompted with the dictionary's language and source tags. If the
-chosen backend is unavailable or gives no output, the other one is tried.
+For each word, the pipeline first uses the dictionary. The lookup accepts
+differences in case and in apostrophes. If the dictionary does not contain a
+word, the backend of the dictionary transcribes it. For each dictionary, the
+build selected the model with the lower test PER in the benchmarks:
+- the Phonetisaurus FST trained on that dictionary, or
+- a ByT5 model (pooled or per-source). Its input starts with the language and
+  source tags of the dictionary.
+If the selected backend is not available or gives no output, the pipeline
+uses the other backend.
 """
 
 import threading
@@ -46,16 +49,22 @@ def _load_byt5(path: str, device: Optional[str]) -> "byt5_mod.ByT5Model":
 
 
 class G2P:
-    """Grapheme-to-phoneme conversion for one dictionary (language + convention).
+    """Grapheme-to-phoneme conversion with one dictionary (one language and one convention).
 
     >>> g2p = G2P("deu")                    # or "de", "German", dictionary="mfa/german_mfa"
-    >>> g2p.transcribe("Guten Morgen")      # IPA string, words separated by spaces
+    >>> g2p.transcribe("Guten Morgen")      # IPA string, with a space between words
     >>> g2p("Guten Morgen")                 # list of Token(text, phones, source, ...)
     >>> g2p.word("Morgen")                  # phones of one word
 
-    backend: "auto" (the build's choice for this dictionary), "fst", "byt5"
-    (the build's ByT5 choice, else pooled), or a model name such as
-    "byt5-pooled". ``use_lexicon=False`` skips the dictionary (model only).
+    lang: a language code or English name. G2P uses the default dictionary of the language.
+    dictionary: a dictionary ID, for example "mfa/german_mfa". It has priority over ``lang``.
+    source: use only the dictionaries from this source or source tag ("mfa", "wikipron-broad").
+    backend: "auto" (the backend that the build selected for this dictionary),
+        "fst", "byt5" (the ByT5 model that the build selected, or the pooled
+        model), or a model name, for example "byt5-pooled".
+    use_lexicon: if False, do not use the dictionary (model only).
+    data_dir: the data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p).
+    device: the torch device for ByT5 (default: CUDA if it is available, or CPU).
     """
 
     def __init__(self, lang: Optional[str] = None, *, dictionary: Optional[str] = None,
@@ -112,12 +121,14 @@ class G2P:
         return self.catalog.ensure_model(name)  # downloads the model on first use
 
     def _model_form(self, word: str) -> str:
-        """The word as the models saw such words in training.
+        """Return the word in the form that the models saw in training.
 
-        Per character: kept if the dictionary uses it, else its lowercase (or
-        uppercase) form if the dictionary uses that. So "Morgen" becomes
-        "morgen" for a lowercase dictionary but stays "Morgen" for one with
-        capitalized nouns, and case-less marks like Abkhaz Ӏ are left alone.
+        For each character, this method uses the first of these forms that the
+        dictionary uses: the character, its lowercase form, its uppercase form.
+        If the dictionary uses none of these forms, the character does not
+        change. Thus "Morgen" becomes "morgen" for a lowercase dictionary. It
+        stays "Morgen" for a dictionary that writes nouns with a capital
+        letter. Abkhaz Ӏ also stays the same in a dictionary that uses it.
         """
         word = nfc(word)
         alphabet = self._alphabet
@@ -145,7 +156,10 @@ class G2P:
         return model.predict([(self.info.lang, self.info.source_tag, f) for f in forms])
 
     def predict(self, words: Iterable[str]) -> List[Optional[List[str]]]:
-        """Model output only (no dictionary), with the backend fallback order."""
+        """Return the model output only (no dictionary).
+
+        If the first backend gives no output for a word, the second backend transcribes it.
+        """
         words = list(words)
         results: List[Optional[List[str]]] = [None] * len(words)
         sources: List[Optional[str]] = [None] * len(words)
@@ -172,7 +186,7 @@ class G2P:
     # ---- public API -------------------------------------------------------------
 
     def tokens(self, text: str) -> List[Token]:
-        """Splits ``text`` and transcribes every word token."""
+        """Divide ``text`` into tokens, transcribe each word token, and return the tokens."""
         tokens = self.segmenter.units(nfc(text))
         pending = []
         for tok in tokens:
@@ -198,11 +212,13 @@ class G2P:
 
     def transcribe(self, text: str, phone_sep: str = "", word_sep: str = " ",
                    keep_punctuation: bool = False, unknown: str = "?") -> str:
-        """The text's pronunciation as one string.
+        """Return the pronunciation of ``text`` as one string.
 
-        Each word's phones are joined with ``phone_sep`` (default: none, so IPA
-        reads naturally; use " " to keep phone boundaries), and words with
-        ``word_sep``. Untranscribable words become ``unknown``.
+        ``phone_sep`` goes between the phones of a word. The default is no
+        text, which gives natural IPA. Use " " to show the phone boundaries.
+        ``word_sep`` goes between the words. A word without a pronunciation
+        becomes ``unknown``. If ``keep_punctuation`` is True, the punctuation
+        and digits of the text stay in the output.
         """
         parts: List[str] = []
         for tok in self.tokens(text):
@@ -213,11 +229,11 @@ class G2P:
         return word_sep.join(parts)
 
     def word(self, word: str) -> Optional[List[str]]:
-        """Phones for a single word (dictionary first, then the model)."""
+        """Return the phones of one word (dictionary first, then the model)."""
         return self.batch([word])[0]
 
     def variants(self, word: str) -> List[List[str]]:
-        """Every dictionary variant of ``word``, or the model's single guess."""
+        """Return all dictionary variants of ``word``, or the one result of the model."""
         if self.lexicon is not None:
             found = self.lexicon.lookup(word)
             if found:
@@ -226,7 +242,7 @@ class G2P:
         return [phones] if phones else []
 
     def batch(self, words: Iterable[str]) -> List[Optional[List[str]]]:
-        """Phones for many single words; model calls are batched."""
+        """Return the phones of many single words. The models transcribe the words in batches."""
         words = list(words)
         results: List[Optional[List[str]]] = [None] * len(words)
         missing = []

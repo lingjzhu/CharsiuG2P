@@ -1,28 +1,20 @@
-# Data sources and licences
+# Data sources and licenses
 
-The MIT licence in [LICENSE](LICENSE) covers the **code** only. The data on the GitHub
-releases (dictionaries and the models trained on them) comes from these sources and keeps
-their terms:
+The MIT license in [LICENSE](LICENSE) applies to the **code** only. The data on the GitHub releases (dictionaries, and the models trained on them) comes from the sources in this table. The terms of each source apply to its data.
 
-| Source | Dictionaries | Where it comes from |
+| Source | Dictionaries | Origin |
 | :--- | ---: | :--- |
 | Montreal Forced Aligner (MFA) pronunciation dictionaries | 73 | <https://mfa-models.readthedocs.io/>, <https://github.com/MontrealCorpusTools/mfa-models> |
 | WikiPron | 546 | <https://github.com/CUNY-CL/wikipron>, mined from Wiktionary (<https://www.wiktionary.org/>) |
-| CharsiuG2P | 98 | <https://github.com/lingjzhu/CharsiuG2P>, which collects dictionaries from several sources |
+| CharsiuG2P | 98 | <https://github.com/lingjzhu/CharsiuG2P>, which collects dictionaries from different sources |
 
-- **WikiPron:** Wiktionary content is licensed under the Creative Commons
-  Attribution-ShareAlike licence (CC BY-SA). Data derived from it, including the WikiPron
-  lexicons here and models trained only on them, should be shared under the same terms,
-  with attribution to Wiktionary's contributors.
-- **MFA and CharsiuG2P:** see each project for its terms and for the original sources of
-  individual dictionaries.
-- **Models:** the FST models are trained per dictionary. The ByT5 models are trained on the
-  MFA, WikiPron and Charsiu dictionaries together ("pooled") or on one source at a time.
+- **WikiPron:** Wiktionary content has the Creative Commons Attribution-ShareAlike license (CC BY-SA). If you share data that comes from Wiktionary, share it with the same terms. Also give attribution to the contributors of Wiktionary. This data includes the WikiPron lexicons here, and the models trained only on them.
+- **MFA and CharsiuG2P:** Refer to each project for its terms, and for the original source of each dictionary.
+- **Models:** The AgentG2P project trained one FST model for each dictionary. It trained each ByT5 model on the MFA, WikiPron and Charsiu dictionaries together ("pooled"), or on one source.
 
-The project's maintainers confirmed on 2026-11-19 that these licences permit redistribution.
-If you are a rights holder and see a problem, please open an issue.
+On 2026-11-19, the maintainers of the project confirmed that these licenses permit redistribution. If you hold rights to this data and you see a problem, please open an issue.
 
-Please cite the original resources when you use this data:
+When you use this data, cite the original resources:
 
 - Lee, J. L., Ashby, L. F. E., Garza, M. E., Lee-Sikka, Y., Miller, S., Wong, A.,
   McCarthy, A. D., and Gorman, K. (2020). Massively multilingual pronunciation modeling

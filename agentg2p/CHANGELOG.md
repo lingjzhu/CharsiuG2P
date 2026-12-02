@@ -1,39 +1,33 @@
 # Changelog
 
-The code version is `agentg2p.__version__`. Data releases are separate GitHub releases;
-the code downloads from the one named in `agentg2p.remote.DATA_RELEASE` (currently
-`v0.1.0`).
+`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `v0.1.0`).
 
-## 0.1.2 (unreleased)
+## 0.1.2 (not released)
 
-- New desktop window, `agentg2p ui`, for people who don't code:
-  - four views: Transcribe, Word list (TXT/CSV/TSV in, TSV out), Compare (one word in every dictionary of a language) and Dictionaries (browse and download);
-  - every word shows its source (dictionary, FST or ByT5), and the window flags letters a model drops and numbers that are not read out;
-  - `agentg2p ui --browser` opens it in a browser instead.
+- New desktop window, `agentg2p ui`, for persons who do not write code:
+  - The window has four views: Transcribe, Word list (TXT, CSV or TSV input, TSV output), Compare (one word in all dictionaries of a language) and Dictionaries (show and download).
+  - Each word shows its source (dictionary, FST or ByT5). The window flags letters that a model does not use. It also flags numbers, because agentg2p does not transcribe numbers.
+  - `agentg2p ui --browser` opens the window in a browser.
 
-  pywebview is a new dependency. On Linux, pywebview also needs GTK or Qt; without them, `agentg2p ui` opens the browser.
-- Packaging for PyPI:
-  - SPDX licence metadata (`MIT`), with `LICENSE` and `DATA_LICENSE.md` shipped as licence files;
-  - a single version source;
-  - Python version classifiers and project URLs;
-  - the source distribution now includes the tests, test fixtures and release tool.
-- `agentg2p --version` prints the code and data versions.
-- README links are absolute, so they work on PyPI.
-- CI builds the sdist and wheel and checks them (`twine check --strict`). It then installs
-  the wheel into a clean environment, and runs the test suite from the unpacked sdist.
-- New `publish` workflow, which uploads to PyPI or TestPyPI with trusted publishing (see
-  `RELEASING.md`).
+  pywebview is a new dependency. On Linux, pywebview also uses GTK or Qt. If GTK and Qt are not installed, `agentg2p ui` opens the browser.
+- PyPI package:
+  - SPDX license metadata (`MIT`). `LICENSE` and `DATA_LICENSE.md` are the license files.
+  - One source for the version number.
+  - Python version classifiers and project URLs.
+  - The source distribution now contains the tests, the test fixtures and the release tool.
+- `agentg2p --version` shows the code version and the data version.
+- The README links are now absolute URLs. Thus the links operate on PyPI.
+- CI builds the sdist and the wheel, and checks them (`twine check --strict`). Then CI installs the wheel into a clean environment, and runs the tests from the unpacked sdist.
+- New `publish` workflow. It uploads to PyPI or TestPyPI with trusted publishing (refer to `RELEASING.md`).
 
 ## 0.1.1 (2026-11-19)
 
-- Data downloads failed with `CERTIFICATE_VERIFY_FAILED` on Pythons that have no usable
-  system certificates, such as python.org's macOS installer. They now fall back to
-  certifi's CA bundle. certifi is a new dependency.
+- On Python installations without usable system certificates, data downloads failed with `CERTIFICATE_VERIFY_FAILED`. An example is the macOS installer from python.org. If the system certificates fail, the downloads now use the CA bundle of certifi. certifi is a new dependency.
 
 ## 0.1.0 (2026-11-19)
 
 - First release:
-  - dictionary lookup, then the FST or ByT5 backend per dictionary;
-  - a pure-Python Phonetisaurus decoder;
-  - text segmentation and a CLI.
-- Data release `v0.1.0`: 717 dictionaries and 4 ByT5 models, downloaded on first use.
+  - Dictionary lookup, then the FST or ByT5 backend of each dictionary.
+  - A Phonetisaurus decoder in pure Python.
+  - Text segmentation and a CLI.
+- Data release `v0.1.0`: 717 dictionaries and 4 ByT5 models. agentg2p downloads them when it first uses them.

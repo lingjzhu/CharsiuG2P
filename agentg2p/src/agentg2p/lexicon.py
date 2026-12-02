@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Pronunciation dictionaries: parsing the raw TSVs and looking words up.
+"""Pronunciation dictionaries: read the raw TSV files, and find words.
 
-Raw dictionaries (MFA_PD, Wiktionary_PD, Charsiu_PD) have one ``word<TAB>pron``
-line per word. Variants are separated by commas, and MFA prefixes each variant
-with four probabilities. ``parse_line`` turns such a line into the word and its
-variants. The benchmarks score the first variant, so it is the primary one.
+A raw dictionary (MFA_PD, Wiktionary_PD, Charsiu_PD) has one ``word<TAB>pron``
+line for each word. Commas divide the variants. In MFA files, four
+probabilities come before each variant. ``parse_line`` changes such a line
+into the word and its variants. The first variant is the primary variant,
+because the benchmarks score only the first variant.
 
-The bundled lexicon files written by the build use one line per word:
-``word<TAB>variant1<TAB>variant2...``, with space-separated phones.
+The build writes the lexicon files of the data folder with one line for each
+word: ``word<TAB>variant1<TAB>variant2...``. Spaces divide the phones.
 """
 
 import gzip
@@ -32,10 +33,10 @@ def nfc(text: str) -> str:
 
 
 def parse_line(line: str) -> Optional[Tuple[str, List[List[str]]]]:
-    """Returns (word, variants) for a raw dictionary line, or None to skip it.
+    """Return (word, variants) for a raw dictionary line, or None for a line without a usable entry.
 
-    The word and every phone are NFC-normalized. Variants keep their order and
-    duplicates are removed.
+    The word and all phones are in NFC. The variants keep their sequence. This
+    function removes duplicate variants.
     """
     parts = line.strip().split("\t")
     if len(parts) != 2:
@@ -55,7 +56,7 @@ def parse_line(line: str) -> Optional[Tuple[str, List[List[str]]]]:
 
 
 def read_raw_dictionary(path: Union[str, Path]) -> Dict[str, List[List[str]]]:
-    """Parses a raw dictionary TSV into word -> variants (words in file order)."""
+    """Read a raw dictionary TSV file into a dict of word -> variants (words in file sequence)."""
     entries: Dict[str, List[List[str]]] = {}
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
@@ -90,11 +91,12 @@ def _case_candidates(word: str) -> Iterator[str]:
 
 
 class Lexicon:
-    """word -> pronunciation variants, with forgiving lookup.
+    """Words and their pronunciation variants, with a tolerant lookup.
 
-    ``lookup`` tries the word as given, then lowercase, capitalized and
-    casefolded forms, then the same with typographic apostrophes replaced by
-    the one the dictionary uses.
+    ``lookup`` uses the first of these forms that the dictionary contains:
+    1. the word as given, then its lowercase, capitalized and casefolded forms
+    2. the same forms, with the apostrophe of the dictionary in place of each
+       typographic apostrophe.
     """
 
     def __init__(self, entries: Dict[str, str]):
@@ -138,14 +140,14 @@ class Lexicon:
         return iter(self._entries)
 
     def get(self, word: str) -> Optional[List[List[str]]]:
-        """Exact lookup only."""
+        """Return the variants of the exact word only, or None."""
         raw = self._entries.get(word)
         if raw is None:
             return None
         return [v.split(" ") for v in raw.split("\t")]
 
     def find(self, word: str) -> Optional[str]:
-        """The dictionary form that ``lookup`` would use for ``word``, if any."""
+        """Return the dictionary form that ``lookup`` uses for ``word``, or None."""
         word = nfc(word)
         for cand in _case_candidates(word):
             if cand in self._entries:
@@ -159,12 +161,12 @@ class Lexicon:
         return None
 
     def lookup(self, word: str) -> Optional[List[List[str]]]:
-        """All variants for ``word`` (first = primary), or None if absent."""
+        """Return all variants of ``word``, or None. The first variant is the primary variant."""
         form = self.find(word)
         return None if form is None else self.get(form)
 
     def lowercase_share(self) -> float:
-        """Share of entries with letters whose form equals its lowercase form."""
+        """Return the fraction of entries with cased letters that are all lowercase."""
         cased = same = 0
         for word in self._entries:
             if word.lower() != word.upper():

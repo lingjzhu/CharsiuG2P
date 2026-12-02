@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
-"""ByT5 G2P models (needs the optional torch + transformers dependencies).
+"""ByT5 G2P models. They use torch and transformers (the ``neural`` extra).
 
-The models are word-level ByT5 models (7.2M parameters, trained from scratch
-following CharsiuG2P) from the AgentG2P project. Inputs must match training exactly:
-the UTF-8 bytes of "<lang><source_tag>:" plus the word, each byte + 3, and no
-EOS. Decoding matches the training project's evaluation: 5 beams, no sampling, at most
-min(512, 4 * input length + 32) new tokens; outputs are bytes + 3 up to EOS,
-split on spaces into phones.
+The models are word-level ByT5 models (7.2M parameters) from the AgentG2P
+project. The project trained them from scratch, with the CharsiuG2P method.
+The input must be the same as in training: the UTF-8 bytes of
+"<lang><source_tag>:" and of the word, each byte + 3, with no EOS. The
+decoding is the same as in the evaluation of the project: 5 beams, no
+sampling, a maximum of min(512, 4 * input length + 32) new tokens. The output
+is bytes + 3, until EOS. Spaces divide the output into phones.
 """
 
 from pathlib import Path
@@ -65,7 +66,7 @@ class ByT5Model:
         self.batch_size = batch_size
 
     def predict(self, items: Sequence[Tuple[str, str, str]]) -> List[Optional[List[str]]]:
-        """Phones for each (lang, source_tag, word); None where the output is empty."""
+        """Return the phones for each (lang, source_tag, word). For an empty output, return None."""
         torch = self.torch
         encoded = [encode_input(lang, tag, word) for lang, tag, word in items]
         order = sorted(range(len(items)), key=lambda k: len(encoded[k]))

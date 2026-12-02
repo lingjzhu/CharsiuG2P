@@ -1,20 +1,24 @@
 # -*- coding: utf-8 -*-
 """Phonetisaurus G2P models without the Phonetisaurus binaries.
 
-Phonetisaurus trains a joint grapheme-phoneme n-gram model and converts it to an
-OpenFst transducer (phonetisaurus-arpa2wfst): input labels are grapheme chunks,
-output labels phone chunks, multi-symbol chunks are joined with "|", "_" marks a
-deleted grapheme, and n-gram backoff arcs are input-epsilon arcs. Decoding
-(phonetisaurus-g2pfst, 1-best) composes a linear acceptor of the word's chunks
-with the model and takes the shortest path in the tropical semiring.
+Phonetisaurus trains a joint grapheme-phoneme n-gram model. Then
+phonetisaurus-arpa2wfst changes the model into an OpenFst transducer:
+- The input labels are grapheme chunks. The output labels are phone chunks.
+- "|" connects the symbols of a chunk with more than one symbol.
+- "_" shows a deleted grapheme.
+- The n-gram backoff arcs are input-epsilon arcs.
+To decode a word, phonetisaurus-g2pfst (1-best) composes a linear acceptor of
+the chunks of the word with the model. Then it finds the shortest path in the
+tropical semiring.
 
-This module reads the model file (OpenFst "vector" format, "standard" arcs) and
-runs that shortest path directly: a Viterbi pass over (word position, model
-state), with epsilon arcs relaxed within a position. Path weights are summed in
-float32 like OpenFst's TropicalWeight, so ties and near-ties resolve the same
-way. Only numpy is needed, so it runs on macOS and Windows too.
+This module reads the model file (OpenFst "vector" format, "standard" arcs).
+It finds the same shortest path directly, with a Viterbi pass over (word
+position, model state). It relaxes the epsilon arcs within each position. It
+adds the path weights in float32, the same as the OpenFst TropicalWeight.
+Thus ties and near-ties have the same result as in OpenFst. Because the module
+uses only numpy, it also operates on macOS and Windows.
 
-Models are converted once to a compact .npz (``FSTModel.save``) that loads fast.
+``FSTModel.save`` changes a model one time into a compact .npz file, which loads quickly.
 """
 
 import struct
@@ -40,7 +44,7 @@ _ARC_DTYPE = np.dtype([("ilabel", "<i4"), ("olabel", "<i4"), ("weight", "<f4"), 
 
 
 def _compact(a: np.ndarray) -> np.ndarray:
-    """The narrowest signed integer type that holds every value of ``a``."""
+    """Return ``a`` with the narrowest signed integer type that holds all its values."""
     for dt in (np.int8, np.int16, np.int32):
         if a.size == 0 or (int(a.min()) >= np.iinfo(dt).min and int(a.max()) <= np.iinfo(dt).max):
             return a.astype(dt)
@@ -48,7 +52,10 @@ def _compact(a: np.ndarray) -> np.ndarray:
 
 
 def _f32(x: float) -> float:
-    """Rounds to float32 (an exact float64 sum of two float32 values, rounded, is their float32 sum)."""
+    """Round to float32.
+
+    The exact float64 sum of two float32 values, rounded to float32, is their float32 sum.
+    """
     return struct.unpack("<f", struct.pack("<f", x))[0]
 
 
@@ -87,7 +94,7 @@ class _Reader:
 
 
 class FSTModel:
-    """A Phonetisaurus model held as flat arrays, arcs sorted by (state, ilabel)."""
+    """A Phonetisaurus model in flat arrays. The arcs are in (state, ilabel) sequence."""
 
     def __init__(self, start: int, final: np.ndarray, state_ptr: np.ndarray, n_eps: np.ndarray,
                  ilabel: np.ndarray, olabel: np.ndarray, weight: np.ndarray, nextstate: np.ndarray,
@@ -110,7 +117,7 @@ class FSTModel:
 
     @classmethod
     def from_openfst(cls, path: Union[str, Path]) -> "FSTModel":
-        """Reads a model written by phonetisaurus-train (model.fst)."""
+        """Read a model that phonetisaurus-train wrote (model.fst)."""
         data = Path(path).read_bytes()
         r = _Reader(data)
         (magic,) = r.unpack("<i")
@@ -180,7 +187,7 @@ class FSTModel:
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "FSTModel":
-        """Loads an .npz written by ``save``, or a raw OpenFst model.fst."""
+        """Load an .npz file from ``save``, or a raw OpenFst model.fst."""
         path = Path(path)
         if path.suffix != ".npz":
             return cls.from_openfst(path)
@@ -222,7 +229,7 @@ class FSTModel:
         self._final = self.final.tolist()
 
     def graphemes(self) -> set:
-        """Every single grapheme the model knows."""
+        """Return all single graphemes that the model knows."""
         return set(self._single)
 
     def _arcs(self, state: int, label: int) -> Tuple[int, int]:
@@ -240,7 +247,7 @@ class FSTModel:
         return lo + int(np.searchsorted(seg, label, "left")), lo + int(np.searchsorted(seg, label, "right"))
 
     def _closure(self, layer: Dict[int, tuple], pos: int) -> None:
-        """Relaxes input-epsilon (backoff) arcs within one word position."""
+        """Relax the input-epsilon (backoff) arcs within one word position."""
         weight, nextstate, ptr, neps = self.weight, self.nextstate, self._ptr, self._neps
         queue = deque(layer)
         queued = set(layer)
@@ -263,11 +270,11 @@ class FSTModel:
                         queued.add(t)
 
     def decode(self, word: str) -> Optional[List[str]]:
-        """1-best phones for ``word``, or None if the model has no path for it.
+        """Return the 1-best phones for ``word``, or None if the model has no path for it.
 
-        Like phonetisaurus-g2pfst, characters missing from the model's symbol
-        table are dropped before decoding (checked against the binary on the
-        build's validation words).
+        Before it decodes the word, this method removes the characters that are
+        not in the symbol table of the model. phonetisaurus-g2pfst does the
+        same. (The build checked this against the binary on its validation words.)
         """
         chars = [c for c in (RESERVED.get(c, c) for c in word) if c in self._table]
         n = len(chars)
@@ -336,11 +343,13 @@ class FSTModel:
         return phones or None
 
     def cost(self, word: str, phones: Sequence[str]) -> Optional[float]:
-        """Cost (-log probability, float32 sums) of the best path that reads
-        ``word`` and outputs exactly ``phones``, or None if there is none.
+        """Return the cost of the best path that reads ``word`` and gives
+        exactly ``phones``, or None if there is no such path. The cost is the
+        -log probability, with float32 sums.
 
-        ``decode`` returns a minimum-cost output, so two outputs with equal
-        cost are equally good answers (OpenFst breaks such ties by heap order).
+        ``decode`` returns an output with the minimum cost. Thus two outputs
+        with the same cost are equally good results. (OpenFst selects one of
+        these outputs by heap order.)
         """
         chars = [c for c in (RESERVED.get(c, c) for c in word) if c in self._table]
         n, target = len(chars), list(phones)

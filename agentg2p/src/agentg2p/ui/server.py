@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""The local server behind the agentg2p window: static files plus a small JSON API.
+"""The local server of the agentg2p window: static files and a small JSON API.
 
-It listens on 127.0.0.1 only. Every /api call must carry the per-run token that
-the server writes into index.html, and a Host header naming this server, so
-neither other local programs nor web pages open in a browser can drive it.
+The server listens on 127.0.0.1 only. Each /api call must contain the token
+that the server writes into index.html for this run. Each call must also have
+a Host header with the address of this server. Thus other local programs, and
+web pages in a browser, cannot control the server.
 """
 
 import json
@@ -60,7 +61,7 @@ def model_label(name: Optional[str]) -> Optional[str]:
 
 
 class UserError(Exception):
-    """A problem the person can act on: a plain message, plus technical detail."""
+    """An error for the user: a plain message, and the technical details."""
 
     def __init__(self, message: str, detail: str = ""):
         super().__init__(message)
@@ -68,7 +69,7 @@ class UserError(Exception):
 
 
 class Api:
-    """Every method takes and returns JSON-able values; the handler dispatches to them."""
+    """Each method takes and returns JSON-compatible values. The handler sends each API call to its method."""
 
     PUBLIC = ("info", "languages", "dictionaries", "transcribe", "words", "compare", "download",
               "prefs", "save_prefs", "save")
@@ -252,7 +253,7 @@ class Api:
         return {"ok": True}
 
     def save(self, name: str, content: str) -> dict:
-        """Asks where to save an export (native window); the browser downloads it itself."""
+        """Ask the user where to save an export (native window). In a browser, the browser downloads the file."""
         if self.window is None:
             return {"download": True}
         import webview

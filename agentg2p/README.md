@@ -1,7 +1,6 @@
 # agentg2p
 
-Grapheme-to-phoneme (G2P) conversion for about 350 languages: give it text, get
-pronunciations, in IPA for most dictionaries.
+agentg2p changes text into pronunciations (grapheme-to-phoneme conversion, G2P). It operates for approximately 350 languages. Most dictionaries give the pronunciations in IPA.
 
 ```python
 import agentg2p
@@ -10,12 +9,11 @@ agentg2p.transcribe("Guten Morgen", "de")
 # 'ɡuːtʰn̩ mɔʁŋ'
 ```
 
-For every word, agentg2p:
+For each word, agentg2p does these steps:
 
-1. **looks it up** in a pronunciation dictionary (717 dictionaries from MFA, WikiPron
-   and CharsiuG2P);
-2. if the word isn't there, **predicts it** with the model that was more accurate for
-   that dictionary: a Phonetisaurus FST trained on it, or a ByT5 neural model.
+1. It finds the word in a pronunciation dictionary. There are 717 dictionaries from MFA, WikiPron and CharsiuG2P.
+2. If the dictionary does not contain the word, a trained model gives the pronunciation. Each dictionary uses the model with the lower error rate on that dictionary: a Phonetisaurus FST or a ByT5 neural model.
+3. If that model is not available or gives no result, agentg2p uses the other model.
 
 ## Install
 
@@ -23,136 +21,112 @@ For every word, agentg2p:
 pip install git+https://github.com/extreme-coder/agentg2p-lib
 ```
 
-This needs only numpy, and handles dictionary lookup plus the FST models.
+This installs dictionary lookup, the FST models and the desktop window. It does not install torch.
 
-To also use the ByT5 models (better for some languages, such as Korean), install the
-`neural` extra, which adds torch and transformers:
+For the ByT5 models, install the `neural` extra. The extra adds torch and transformers. For some languages, for example Korean, ByT5 is more accurate than the FST.
 
 ```bash
 pip install "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-lib"
 ```
 
-Without the extra, words that are not in the dictionary always go to the FST.
+Without the `neural` extra, the FST transcribes all words that are not in the dictionary.
 
 ## Use
 
 ```python
 import agentg2p
 
-g2p = agentg2p.G2P("German")                 # language: code ("de", "deu") or English name
+g2p = agentg2p.G2P("German")                 # language: a code ("de", "deu") or an English name
 for tok in g2p("Guten Morgen, Welt!"):
     if tok.is_word:
-        print(tok.text, tok.phones, tok.source)   # source: lexicon | fst | byt5
+        print(tok.text, tok.phones, tok.source)   # source: lexicon (the dictionary), fst or byt5
 
 g2p.word("Morgen")                           # ['m', 'ɔ', 'ʁ', 'ŋ']
-g2p.variants("Morgen")                       # every pronunciation in the dictionary
-g2p.batch(["Haus", "Häuschen"])              # many words at once
+g2p.variants("Morgen")                       # all pronunciations in the dictionary
+g2p.batch(["Haus", "Häuschen"])              # many words in one call
 g2p.transcribe("Guten Morgen", phone_sep=" ", word_sep=" | ")
 
-agentg2p.languages()                         # every language tag
-agentg2p.dictionaries("eng")                 # all English dictionaries, default first
-agentg2p.G2P(dictionary="wiktionary/eng_latn_us_broad")   # pick a specific dictionary
-agentg2p.G2P("fra", backend="fst")           # force a model: fst, byt5, byt5-pooled, ...
+agentg2p.languages()                         # all language tags
+agentg2p.dictionaries("eng")                 # all English dictionaries, the default first
+agentg2p.G2P(dictionary="wiktionary/eng_latn_us_broad")   # a specific dictionary
+agentg2p.G2P("fra", backend="fst")           # a specific model: fst, byt5, byt5-pooled and others
 ```
 
-From the command line:
+On the command line:
 
 ```bash
 agentg2p -l de "Guten Morgen"
-agentg2p -l en-US --words < words.txt        # word<TAB>phones<TAB>source per line
-agentg2p --list                              # language tags
-agentg2p --list eng                          # dictionaries for one language, with test error rates
+agentg2p -l en-US --words < words.txt        # one output line per word: word<TAB>phones<TAB>source
+agentg2p --list                              # all language tags
+agentg2p --list eng                          # the dictionaries for one language, with test error rates
 ```
 
 ## Desktop window
 
 ```bash
 agentg2p ui                 # open the agentg2p window
-agentg2p ui --browser       # the same interface in your default browser
+agentg2p ui --browser       # open the same interface in your default browser
 ```
 
-The window does everything above without code. It has four views:
+The window gives all functions of the library without code. It has four views:
 
-- **Transcribe:** type or paste text. Each word gets its phones and its source (dictionary, FST or ByT5). Words that lost letters the model doesn't know are flagged, and so are numbers, which are not read out.
-- **Word list:** open a TXT, CSV or TSV file and export the results as TSV.
-- **Compare:** one word in every dictionary of the language, with all variants.
-- **Dictionaries:** all 717 dictionaries, with their notation, size, model and test error rate; download any of them here.
+- **Transcribe:** Type or paste text. The window shows the phones of each word and their source (dictionary, FST or ByT5). It flags each word with letters that the model does not know, because the model does not use these letters. It also flags numbers, because agentg2p does not transcribe numbers.
+- **Word list:** Open a TXT, CSV or TSV file. Export the results as a TSV file.
+- **Compare:** This view shows one word in all dictionaries of the language, with all variants.
+- **Dictionaries:** This view shows all 717 dictionaries, with their notation, size, model and test error rate. You can download each dictionary from this view.
 
-The window runs a small server on `127.0.0.1` that only it can use, and keeps its preferences in `~/.config/agentg2p/ui.json`. On Linux, pywebview also needs GTK or Qt; without them, `agentg2p ui` opens your browser.
+The window uses a small server on `127.0.0.1`. Only the window can use this server. The window keeps its preferences in `~/.config/agentg2p/ui.json`. On Linux, pywebview also uses GTK or Qt. If GTK and Qt are not installed, `agentg2p ui` opens your browser.
 
 ## Data
 
-The dictionaries and models (1.6 GB in total) are on the
-[v0.1.0 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/v0.1.0).
-agentg2p **downloads only what it needs, the first time it needs it**: the default German
-dictionary is about 17 MB, and a ByT5 model is 29 MB. Each file is checked against its
-SHA-256 hash.
+The dictionaries and models (1.6 GB in total) are on the [v0.1.0 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/v0.1.0). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
 
-- Data goes to `~/.cache/agentg2p`. Set `AGENTG2P_DATA` to use another folder.
-- To download ahead of time: `agentg2p --download de fr ja`, or `agentg2p --download-all`
-  for everything. From Python: `agentg2p.download("de", "fr")`.
-- `AGENTG2P_OFFLINE=1` turns downloading off.
+- agentg2p keeps the data in `~/.cache/agentg2p`. To use a different folder, set `AGENTG2P_DATA`.
+- To download data before you use it, run `agentg2p --download de fr ja`. To download all data, run `agentg2p --download-all`. In Python, use `agentg2p.download("de", "fr")`.
+- To stop all downloads, set `AGENTG2P_OFFLINE=1`.
 
 ## Languages and dictionaries
 
-- **Naming a language:** a language can be given as an ISO 639-3 tag as used by the
-  dictionaries (`deu`, `eng-us`, `cmn-tw`), an ISO 639-1 code (`de`, `en-GB`, `pt-BR`), an
-  ISO 639-2/B code (`ger`) or an English name (`German`, `Mandarin`). Macrolanguages fall
-  back to their members (`zh` → Mandarin, `ar` → Arabic varieties, `no` → Bokmål/Nynorsk).
-- **Several dictionaries per language:** most languages have more than one, each with its
-  own transcription convention, for example MFA's phone set versus WikiPron broad or
-  narrow IPA.
-- **The default:** the largest IPA dictionary for the language. ARPAbet, jamo and pinyin
-  dictionaries are never the default.
-- **Choosing one:** use `dictionary=` or `source=` when the convention matters. Lookup and
-  models always use the same dictionary, so the output stays in one convention.
+- **Language:** Give the language in one of these forms:
+  - an ISO 639-3 tag, as the dictionaries use it (`deu`, `eng-us`, `cmn-tw`)
+  - an ISO 639-1 code (`de`, `en-GB`, `pt-BR`)
+  - an ISO 639-2/B code (`ger`)
+  - an English name (`German`, `Mandarin`).
 
-## How text is handled
+  For a macrolanguage, agentg2p uses a member language (`zh` → Mandarin, `ar` → an Arabic variety, `no` → Bokmål or Nynorsk).
+- **More than one dictionary:** Most languages have more than one dictionary. Each dictionary has its own transcription convention, for example the MFA phone set, or WikiPron broad or narrow IPA.
+- **Default dictionary:** The default is the largest IPA dictionary for the language. An ARPAbet, jamo, pinyin or Prosodylab dictionary is never the default.
+- **Specific dictionary:** If the convention is important, use `dictionary=` or `source=`. The lookup and the models always use the same dictionary. Thus the output always has one convention.
 
-- **Words** are runs of letters and combining marks, with apostrophes, hyphens and ZWJ/ZWNJ
-  inside them. Digits and punctuation are kept as they are, but not transcribed.
-- **Multi-word dictionary entries** ("ice cream", Vietnamese syllable groups) are matched
-  longest first.
-- **Hyphenated compounds** that are not in the dictionary are split at the hyphens.
-- **Scripts written without spaces** (Chinese, Japanese, Thai, Lao, Khmer, Burmese) are
-  segmented into dictionary words. Unknown stretches go to the model.
-- **Case:** before a word goes to a model, its case is matched to the dictionary's
-  alphabet. `Morgen` becomes `morgen` for a lowercase dictionary, but stays `Morgen` for one
-  that capitalizes nouns.
+## How agentg2p divides text
+
+- **Words:** A word is a sequence of letters and combining marks. Apostrophes, hyphens and ZWJ/ZWNJ characters can also occur between its letters. agentg2p keeps digits and punctuation in the text, but it does not transcribe them.
+- **Dictionary entries with more than one word** ("ice cream", Vietnamese syllable groups): agentg2p transcribes these words as one unit. If more than one entry is possible, it uses the longest entry.
+- **Hyphenated compounds:** If a hyphenated compound is not in the dictionary, agentg2p divides it at the hyphens.
+- **Scripts without spaces** (Chinese, Japanese, Thai, Lao, Khmer, Burmese): agentg2p divides the text into dictionary words. A model transcribes the parts that are not in the dictionary.
+- **Case:** Before a word goes to a model, agentg2p changes each letter to the case that the dictionary uses. For example, `Morgen` becomes `morgen` for a lowercase dictionary. It stays `Morgen` for a dictionary that writes nouns with a capital letter.
 
 ## Accuracy
 
-- **Dictionary words** get the dictionary's own pronunciation.
-- **Other words:** each dictionary uses the model with the lower phone error rate (PER)
-  on that dictionary's held-out 10% test set. The median test PER of the chosen model is
-  0.73% for MFA, 10.2% for WikiPron and 1.2% for Charsiu dictionaries. This is slightly
-  optimistic, because the same test set chose the model.
-- **Per-dictionary numbers:** shown by `agentg2p --list LANG`, and stored in the manifest.
-- **The FST decoder** is pure Python + numpy, so the Phonetisaurus binaries (Linux-only)
-  are not needed. On 81,628 test words across all 717 models, it gives the same output as
-  `phonetisaurus-g2pfst`. The only differences are 411 words where two outputs have the
-  same path cost, which the two decoders break differently.
-- **The ByT5 backend** matches the original evaluation code on 6,000 of 6,000 test words.
-- **Speed (one CPU core):** the FST takes about 0.2 ms per word, and ByT5 about 60 ms per
-  word (batched, 5 beams).
+- **Words in the dictionary:** agentg2p gives the first pronunciation in the dictionary. `variants()` gives all pronunciations.
+- **Other words:** Each dictionary uses the model with the lower phone error rate (PER) on the held-out 10% test set of that dictionary. The median test PER of the selected model is 0.73% for MFA, 10.2% for WikiPron and 1.2% for Charsiu dictionaries. The true error rates can be slightly higher, because the same test set selected the model.
+- **Values for each dictionary:** `agentg2p --list LANG` shows them. The manifest also contains them.
+- **FST decoder:** The decoder uses only Python and numpy. It does not use the Phonetisaurus binaries, which are for Linux only. On 81,628 test words from all 717 models, it gives the same output as `phonetisaurus-g2pfst`. There are only 411 differences. For each of these words, two outputs have the same path cost, and the two decoders select different outputs.
+- **ByT5 backend:** Its output is the same as the output of the original evaluation code on 6,000 of 6,000 test words.
+- **Speed (one CPU core):** The FST transcribes a word in approximately 0.2 ms. ByT5 transcribes a word in approximately 60 ms (in batches, with 5 beams).
 
-## Limitations
+## Limits
 
-- Numbers, abbreviations and symbols are not expanded.
-- Words are transcribed one at a time, without context. A heteronym (*read*, *lead*) gets
-  the dictionary's first pronunciation, and there are no changes across word boundaries.
-- The test PER is measured on held-out dictionary words. Names and loanwords are usually
-  harder.
-- You have to say which language the text is in; there is no language detection.
+- agentg2p does not expand numbers, abbreviations or symbols.
+- agentg2p transcribes each word alone, without context. A heteronym (*read*, *lead*) gets the first pronunciation in the dictionary. Pronunciations do not change across word boundaries.
+- The test PER applies to held-out dictionary words. Names and loanwords are usually more difficult.
+- You must give the language of the text. agentg2p does not identify languages.
 
-## Data sources and licences
+## Data sources and licenses
 
-The bundled data comes from [MFA](https://mfa-models.readthedocs.io/),
-[WikiPron](https://github.com/CUNY-CL/wikipron) (Wiktionary) and
-[CharsiuG2P](https://github.com/lingjzhu/CharsiuG2P), and the models are trained on it.
-See [DATA_LICENSE.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/DATA_LICENSE.md). The code is MIT-licensed ([LICENSE](https://github.com/extreme-coder/agentg2p-lib/blob/main/LICENSE)).
+The data comes from [MFA](https://mfa-models.readthedocs.io/), [WikiPron](https://github.com/CUNY-CL/wikipron) (Wiktionary) and [CharsiuG2P](https://github.com/lingjzhu/CharsiuG2P). The models are trained on this data. Refer to [DATA_LICENSE.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/DATA_LICENSE.md). The code has the MIT license ([LICENSE](https://github.com/extreme-coder/agentg2p-lib/blob/main/LICENSE)).
 
-The desktop window bundles two fonts, [Archivo](https://github.com/Omnibus-Type/Archivo) and [Charis SIL](https://software.sil.org/charis/), under the SIL Open Font License; the licence texts are in [`src/agentg2p/ui/static/fonts/`](https://github.com/extreme-coder/agentg2p-lib/tree/main/src/agentg2p/ui/static/fonts). Its English language names come from the [ISO 639-3 code tables](https://iso639-3.sil.org/code_tables/download_tables) published by SIL International.
+The desktop window contains two fonts, [Archivo](https://github.com/Omnibus-Type/Archivo) and [Charis SIL](https://software.sil.org/charis/). Both fonts have the SIL Open Font License. The license texts are in [`src/agentg2p/ui/static/fonts/`](https://github.com/extreme-coder/agentg2p-lib/tree/main/src/agentg2p/ui/static/fonts). The English language names in the window come from the [ISO 639-3 code tables](https://iso639-3.sil.org/code_tables/download_tables) of SIL International.
 
 ## Development
 
@@ -162,5 +136,4 @@ python -m unittest discover -s tests
 AGENTG2P_TEST_BUNDLE=~/.cache/agentg2p python -m unittest discover -s tests   # with a full data folder
 ```
 
-Releasing (code to PyPI, data to GitHub Releases): see [RELEASING.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/RELEASING.md).
-Changes: [CHANGELOG.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/CHANGELOG.md).
+To release code (to PyPI) or data (to GitHub Releases), refer to [RELEASING.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/RELEASING.md). For the changes in each version, refer to [CHANGELOG.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/CHANGELOG.md).

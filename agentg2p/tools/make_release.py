@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Packs a built data bundle into GitHub release assets.
+Pack a built data folder into GitHub release assets.
 
-Input: a bundle folder (manifest.json, lexicons/, fst/, byt5/), as built by the
-AgentG2P research repository (src/agentg2p_build/bundle.py).
+Input: a data folder (manifest.json, lexicons/, fst/, byt5/). The AgentG2P
+research repository builds it (src/agentg2p_build/bundle.py).
 Output folder:
-- dict__<source>__<name>.tar: one dictionary's lexicon and FST;
-- byt5__<condition>.tar: one ByT5 model;
-- manifest.json: the bundle manifest, with each dictionary's and model's
-  "asset" and a "release" section listing every asset's size and SHA-256.
-The tars are deterministic (sorted, zero mtimes and owners).
+- dict__<source>__<name>.tar: the lexicon and FST of one dictionary.
+- byt5__<condition>.tar: one ByT5 model.
+- manifest.json: the data manifest. It gives the "asset" of each dictionary and
+  model, and a "release" section with the size and SHA-256 of each asset.
+The tar files are deterministic (sorted, with zero mtimes and owners).
 
-Usage: python tools/make_release.py --bundle <bundle dir> --out <release dir> --tag v0.1.0
-Then:  gh release create v0.1.0 <release dir>/* (in batches; see README "Releasing").
+Usage: python tools/make_release.py --bundle <data folder> --out <release dir> --tag v0.1.0
+Then:  upload <release dir>/* to the GitHub release, in batches. Refer to RELEASING.md.
 """
 
 import argparse

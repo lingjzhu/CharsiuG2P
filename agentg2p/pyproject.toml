@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agentg2p"
 dynamic = ["version"]
-description = "Grapheme-to-phoneme conversion for 350+ languages: dictionary lookup, then a Phonetisaurus FST or ByT5 model"
+description = "Grapheme-to-phoneme conversion for more than 350 languages: dictionary lookup, then a Phonetisaurus FST or ByT5 model"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "DATA_LICENSE.md"]

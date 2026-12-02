@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""English reference names for ISO 639-3 codes the library has no name for.
+"""English reference names for the ISO 639-3 codes that have no name in the library.
 
-From the ISO 639-3 code table published by SIL International, the registration
-authority (https://iso639-3.sil.org/code_tables/download_tables, Ref_Name column;
-date ranges dropped). Only codes that appear in the agentg2p data are listed.
+The names come from the ISO 639-3 code table of SIL International, the
+registration authority (https://iso639-3.sil.org/code_tables/download_tables,
+Ref_Name column, without date ranges). The list contains only the codes in
+the agentg2p data.
 """
 
 REF_NAMES = {
