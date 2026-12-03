@@ -1,9 +1,11 @@
 # Changelog
 
-`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.02`).
+`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.02.2`).
 
 ## 0.1.2 (not released)
 
+- Fix: the build selected the backend of a dictionary by test PER values with different rounding. The FST values were rounded to 0.01%, and the ByT5 values to 6 decimals. Thus ByT5 was selected for 16 dictionaries where the FST and ByT5 have the same number of phone errors. For example, `wiktionary/apw_latn_narrow`: 52 errors of 86 phones for both, but 60.47% for the FST and 60.4651% for ByT5. The rule is that the FST is used if the PER is the same. Now the build compares the numbers of phone errors. These 16 dictionaries now use the FST, and also `wiktionary/fra_latn_broad`. For `wiktionary/fra_latn_broad` and `mfa/belarusian_cv`, the rounded FST value does not show which model is better, so the FST stays selected and the dictionary has a note.
+- New data release `data-2026.12.02.2`. The archives are the same as in `data-2026.12.02`. Only `manifest.json` changed: the backends of 17 dictionaries, the exact PER values, the numbers of phone errors (`phone_errors`, `n_phones`) and 2 notes.
 - Fix: the FST knows only the letters of the dictionary entries that aligned in training. In 89 dictionaries, the FST does not know some letters of the dictionary (840 letters in total). agentg2p changed the case of a letter to the case of the dictionary, not of the FST, and the desktop window flagged only the letters that are not in the dictionary. Thus the FST dropped some letters with no flag. For example, `Xilofonix` in `wiktionary/ita_latn_broad` gave `i l o f o n i k s`. Now:
   - agentg2p changes a letter to the case that the FST knows (82 letters in 16 dictionaries). `Xilofonix` gives `k s i l o f o n i k s`. Only words with a letter that the FST dropped change.
   - The desktop window flags each letter that the FST drops: "啻 dropped: the FST does not know this letter".

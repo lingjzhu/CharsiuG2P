@@ -79,7 +79,7 @@ The window uses a small server on `127.0.0.1`. Only the window can use this serv
 
 ## Data
 
-The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
+The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02.2 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02.2). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
 
 - agentg2p keeps the data in `~/.cache/agentg2p`. To use a different folder, set `AGENTG2P_DATA`.
 - To download data before you use it, run `agentg2p --download de fr ja`. To download all data, run `agentg2p --download-all`. In Python, use `agentg2p.download("de", "fr")`.
@@ -113,7 +113,7 @@ The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02 releas
 ## Accuracy
 
 - **Words in the dictionary:** agentg2p gives the first pronunciation in the dictionary. `variants()` gives all pronunciations.
-- **Other words:** Each dictionary uses the model with the lower phone error rate (PER) on the held-out 10% test set of that dictionary. The median test PER of the selected model is 0.73% for MFA, 10.2% for WikiPron and 1.2% for Charsiu dictionaries. The true error rates can be slightly higher, because the same test set selected the model.
+- **Other words:** Each dictionary uses the model with the lower phone error rate (PER) on the held-out 10% test set of that dictionary. If the FST and ByT5 have the same PER, the dictionary uses the FST. The median test PER of the selected model is 0.73% for MFA, 10.1% for WikiPron and 1.2% for Charsiu dictionaries. The true error rates can be slightly higher, because the same test set selected the model.
 - **Values for each dictionary:** `agentg2p --list LANG` shows them. The manifest also contains them.
 - **FST decoder:** The decoder uses only Python and numpy. It does not use the Phonetisaurus binaries, which are for Linux only. On 81,628 test words from all 717 models, it gives the same output as `phonetisaurus-g2pfst`. There are only 411 differences. For each of these words, two outputs have the same path cost, and the two decoders select different outputs.
 - **ByT5 backend:** Its output is the same as the output of the original evaluation code on 6,000 of 6,000 test words.

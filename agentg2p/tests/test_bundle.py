@@ -43,6 +43,26 @@ class BundleTest(unittest.TestCase):
             self.assertGreater(d["words"], 0)
         self.assertEqual(len(ids), 717)
 
+    def test_backend_has_the_fewest_phone_errors(self):
+        # Ties go to the FST, then to the per-source ByT5 model; FST scores from a
+        # rounded report count the fewest errors that the report allows.
+        for d in self.manifest["dictionaries"]:
+            s = d["scores"]
+            order = [k for k in ("fst", f"byt5-{d['source']}", "byt5-pooled")
+                     if k in s and (k != "fst" or d["fst"])]
+            if not order:
+                continue
+            self.assertEqual(len({s[k]["n_phones"] for k in order}), 1, d["id"])
+            best = min(order, key=lambda k: (s[k]["phone_errors"], order.index(k)))
+            self.assertEqual(d["backend"], best, d["id"])
+        by_id = {d["id"]: d for d in self.manifest["dictionaries"]}
+        for i in ("wiktionary/apw_latn_narrow", "wiktionary/slv_latn_narrow", "charsiu/uig"):  # exact ties
+            self.assertEqual(by_id[i]["backend"], "fst", i)
+        fra = by_id["wiktionary/fra_latn_broad"]
+        self.assertEqual((fra["scores"]["fst"]["phone_errors"], fra["scores"]["fst"]["phone_errors_max"]), (981, 986))
+        self.assertEqual(fra["backend"], "fst")
+        self.assertTrue(any("known only to 0.01%" in n for n in fra["notes"]))
+
     def test_language_resolution(self):
         expect = {"de": "deu", "German": "deu", "en-US": "eng-us", "en-GB": "eng-uk", "pt-BR": "por-br",
                   "zh": "cmn", "ja": "jpn", "ko": "kor", "ru": "rus", "fr": "fra", "es": "spa", "hi": "hin"}

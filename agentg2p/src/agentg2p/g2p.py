@@ -4,7 +4,8 @@
 For each word, the pipeline first uses the dictionary. The lookup accepts
 differences in case and in apostrophes. If the dictionary does not contain a
 word, the backend of the dictionary transcribes it. For each dictionary, the
-build selected the model with the lower test PER in the benchmarks:
+build selected the model with the lower test PER in the benchmarks (the
+FST if the PER is the same):
 - the Phonetisaurus FST trained on that dictionary, or
 - a ByT5 model (pooled or per-source). Its input starts with the language and
   source tags of the dictionary.

@@ -32,7 +32,7 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, Iterable, List, Optional, Union
 
 REPO = "extreme-coder/agentg2p-lib"
-DATA_RELEASE = "data-2026.12.02"
+DATA_RELEASE = "data-2026.12.02.2"
 USER_AGENT = "agentg2p-downloader"
 _CHECKED = set()  # data folders that update_data examined in this process
 
