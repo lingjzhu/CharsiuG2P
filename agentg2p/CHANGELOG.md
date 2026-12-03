@@ -4,6 +4,10 @@
 
 ## 0.1.2 (not released)
 
+- Fix: a language code without a variety gave only the dictionaries without a variety. For example, `dictionaries("eng")` and `agentg2p --list eng` gave 1 of the 15 English dictionaries. Now the code gives the dictionaries of all varieties, also in the desktop window. The default dictionary changes for 3 languages:
+  - English: `mfa/english_mfa` (test PER 22.17%) changes to `charsiu/eng-us` (7.57%), from the main variety US English.
+  - Vietnamese: `mfa/vietnamese_cv` (2,789 words) changes to `charsiu/vie-n` (70,901 words), from the main variety Northern Vietnamese.
+  - Armenian: `mfa/armenian_cv` (3,440 words) changes to `wiktionary/hye_armn_e_narrow` (17,685 words), from the main variety Eastern Armenian.
 - Fix: an ISO 639-3 or ISO 639-2/B code gave the Charsiu dictionary with that name, not the default dictionary of the language. For example, `rus` gave `charsiu/rus`, but `ru` and `Russian` gave `mfa/russian_mfa`. 50 codes had this problem, for example `jpn`, `ice` and `eng-uk`. Now a language code has priority over a dictionary name, and the library and the desktop window select the same default. `source=` is now a filter also for a dictionary that you name.
 - New desktop window, `agentg2p ui`, for persons who do not write code:
   - The window has four views: Transcribe, Word list (TXT, CSV or TSV input, TSV output), Compare (one word in all dictionaries of a language) and Dictionaries (show and download).

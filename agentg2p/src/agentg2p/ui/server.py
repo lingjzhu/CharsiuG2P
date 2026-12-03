@@ -159,9 +159,7 @@ class Api:
 
     def languages(self) -> List[dict]:
         catalog = self._catalog()
-        counts: Dict[str, int] = {}
-        for d in catalog.dictionaries:
-            counts[d.lang] = counts.get(d.lang, 0) + 1
+        counts = {t: len(catalog.candidates(t)) for t in catalog.languages()}  # with varieties
         out = [{"tag": t, "name": language_name(t), "count": n, "alias": ISO1.get(t.partition("-")[0])}
                for t, n in counts.items()]
         return sorted(out, key=lambda r: (r["name"] == r["tag"], r["name"].casefold(), r["tag"]))
@@ -267,8 +265,9 @@ class Api:
 
 
 def normalize(catalog: Catalog, lang: str) -> str:
-    found = catalog.candidates(lang)
-    return found[0].lang if found else lang
+    """Return the tag that all dictionaries for ``lang`` share: "en" -> "eng", "en-GB" -> "eng-uk"."""
+    common = os.path.commonprefix([d.lang.split("-") for d in catalog.candidates(lang)])
+    return "-".join(common) or lang
 
 
 class Handler(BaseHTTPRequestHandler):

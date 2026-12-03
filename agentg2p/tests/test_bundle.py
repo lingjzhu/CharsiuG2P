@@ -61,6 +61,20 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(cat.resolve("charsiu/rus").id, "charsiu/rus")
         self.assertEqual(cat.resolve("deu_latn_broad").id, "wiktionary/deu_latn_broad")
 
+    def test_codes_without_variety_include_varieties(self):
+        cat = agentg2p.assets.Catalog(BUNDLE)
+        for tag in cat.languages():
+            want = {d.id for d in cat.dictionaries if d.lang == tag or d.lang.startswith(tag + "-")}
+            self.assertEqual({d.id for d in cat.candidates(tag)}, want, tag)
+        self.assertEqual(len(agentg2p.dictionaries("eng", data_dir=BUNDLE)), 15)
+        self.assertEqual(cat.resolve("en").id, "charsiu/eng-us")              # not mfa/english_mfa (22% PER)
+        self.assertEqual(cat.resolve("en", source="mfa").id, "mfa/english_us_mfa")
+        self.assertEqual(cat.resolve("vi").id, "charsiu/vie-n")               # not mfa/vietnamese_cv (2,789 words)
+        self.assertEqual(cat.resolve("hy").id, "wiktionary/hye_armn_e_narrow")  # not mfa/armenian_cv
+        self.assertEqual(cat.resolve("fr").id, "charsiu/fra")                 # not the larger charsiu/fra-qu
+        self.assertEqual(cat.resolve("pt").id, "mfa/portuguese_mfa")
+        self.assertEqual(cat.resolve("zh").id, "mfa/mandarin_mfa")
+
     def test_lookup_and_models(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

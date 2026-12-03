@@ -47,7 +47,9 @@ class ApiTest(ToyBundle):
         self.assertEqual(langs["deu"]["alias"], "de")
         self.assertEqual(langs["eng-uk"]["name"], "English (UK)")
         dicts = self.api.dictionaries("deu")
-        self.assertEqual([d["id"] for d in dicts], ["toy/deu", "toy/deu_small"])
+        self.assertEqual([d["id"] for d in dicts], ["toy/deu", "toy/deu_small", "toy/deu_ch"])
+        self.assertEqual(langs["deu"]["count"], 3)  # with the variety deu-ch
+        self.assertEqual(self.api.compare("de", "")["language"], "German")
         self.assertTrue(dicts[0]["default"])
         self.assertEqual(sum(d["default"] for d in dicts), 1)
 

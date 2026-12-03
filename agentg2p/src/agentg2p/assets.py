@@ -23,6 +23,10 @@ from .langcodes import MACRO_MEMBERS, name_of, normalize_code
 ENV_VAR = "AGENTG2P_DATA"
 # Source tags whose phones are not IPA, so they are never a language's default.
 NON_IPA_SOURCES = {"mfa-arpa", "mfa-jamo", "mfa-pinyin", "mfa-prosodylab"}
+# The default for a code without a variety ("en") comes from this variety. For these
+# languages, the dictionaries without a variety are small or mix varieties
+# (mfa/english_mfa: 22% test PER). For other languages, no variety comes first.
+MAIN_VARIETY = {"eng": "eng-us", "vie": "vie-n", "hye": "hye-e"}
 _VARIETY_ALIASES = {"gb": "uk", "419": "la", "tw": "tw", "hk": "hk"}
 
 
@@ -143,10 +147,7 @@ class Catalog:
         return sorted({d.lang for d in self.dictionaries})
 
     def _by_tag(self, tag: str) -> List[DictionaryInfo]:
-        exact = [d for d in self.dictionaries if d.lang == tag]
-        if exact:
-            return exact
-        return [d for d in self.dictionaries if d.lang.startswith(tag + "-")]
+        return [d for d in self.dictionaries if d.lang == tag or d.lang.startswith(tag + "-")]
 
     def _match(self, lang: str, fallback: bool = True) -> List[DictionaryInfo]:
         tag = normalize_code(lang)
@@ -164,13 +165,19 @@ class Catalog:
         return found
 
     def candidates(self, lang: str) -> List[DictionaryInfo]:
-        """Return the dictionaries for a language name or code, with the best default first."""
+        """Return the dictionaries for a language name or code, with the best default first.
+
+        A code without a variety ("eng") also gives the dictionaries of all
+        its varieties ("eng-us", "eng-uk").
+        """
         return sorted(self._match(lang), key=self._rank)
 
     @staticmethod
     def _rank(d: DictionaryInfo):
+        base, _, variety = d.lang.partition("-")
+        group = 0 if d.lang == MAIN_VARIETY.get(base) else 2 if variety else 1
         return (d.name.endswith("_filtered"), d.source_tag in NON_IPA_SOURCES,
-                "inventory" in " ".join(d.notes), -d.words, d.id)
+                "inventory" in " ".join(d.notes), group, -d.words, d.id)
 
     def resolve(self, lang: Optional[str] = None, dictionary: Optional[str] = None,
                 source: Optional[str] = None) -> DictionaryInfo:

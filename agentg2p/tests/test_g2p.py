@@ -43,11 +43,13 @@ def make_bundle(root: Path) -> None:
                     entry("abc", "abc", 2, "fst", "fst/toy/abc.npz", {"fst": {"per": 0.1}}),
                     entry("deu", "deu", 1, "byt5-pooled", None, {"byt5-pooled": {"per": 0.2}}),
                     entry("deu_small", "deu", 0, "fst", None, {}),
+                    entry("deu_ch", "deu-ch", 10, "fst", None, {}),
                     entry("eng_uk", "eng-uk", 0, "fst", None, {}),
                     entry("cmn", "cmn", 0, "fst", None, {}),
                     entry("arpa", "eng-us", 99, "fst", None, {}, source_tag="mfa-arpa"),
                     entry("eng_us", "eng-us", 5, "fst", None, {}),
                     entry("eng", "eng-us", 1, "fst", None, {}),  # a code as name, as in Charsiu
+                    entry("eng_mix", "eng", 50, "fst", None, {}),
                 ]}
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -109,11 +111,22 @@ class G2PTest(unittest.TestCase):
         self.assertEqual(cat.resolve("en-GB").id, "toy/eng_uk")
         self.assertEqual(cat.resolve("en_US").id, "toy/eng_us")   # ARPAbet is never the default
         self.assertEqual(cat.resolve("zh").id, "toy/cmn")         # macrolanguage -> Mandarin
-        self.assertEqual(cat.resolve("en").id, "toy/eng_us")      # "eng" alone: largest IPA variety
+        self.assertEqual(cat.resolve("en").id, "toy/eng_us")      # main variety, not the larger toy/eng_mix
         self.assertEqual(cat.resolve(dictionary="toy/deu_small").id, "toy/deu_small")
         self.assertEqual(cat.resolve("deu_small").id, "toy/deu_small")
         with self.assertRaises(KeyError):
             cat.resolve("xx-unknown")
+
+    def test_code_without_variety_includes_varieties(self):
+        cat = Catalog(self.root)
+        self.assertEqual({d.id for d in cat.candidates("en")},
+                         {"toy/eng_mix", "toy/eng_uk", "toy/arpa", "toy/eng_us", "toy/eng"})
+        self.assertEqual(cat.resolve("en").id, "toy/eng_us")        # eng-us is the main variety
+        self.assertEqual(cat.resolve("en", source="toy").id, "toy/eng_us")
+        self.assertEqual(cat.resolve("de").id, "toy/deu")           # no main variety: no variety first
+        self.assertEqual(cat.resolve("de-CH").id, "toy/deu_ch")
+        self.assertEqual(cat.resolve("en-AU").id, "toy/eng_us")     # unknown variety: the language default
+        self.assertEqual([d.id for d in cat.candidates("en-GB")], ["toy/eng_uk"])
 
     def test_code_has_priority_over_dictionary_name(self):
         cat = Catalog(self.root)
@@ -137,7 +150,7 @@ class G2PTest(unittest.TestCase):
     def test_module_api_and_cli(self):
         self.assertIn("deu", agentg2p.languages(data_dir=self.root))
         self.assertEqual([d.id for d in agentg2p.dictionaries("de", data_dir=self.root)],
-                         ["toy/deu", "toy/deu_small"])
+                         ["toy/deu", "toy/deu_small", "toy/deu_ch"])
         self.assertEqual(agentg2p.transcribe("cab ab", "abc", data_dir=self.root), "kab xz")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
