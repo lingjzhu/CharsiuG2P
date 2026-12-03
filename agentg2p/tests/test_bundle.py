@@ -75,6 +75,18 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(cat.resolve("pt").id, "mfa/portuguese_mfa")
         self.assertEqual(cat.resolve("zh").id, "mfa/mandarin_mfa")
 
+    def test_default_counts_words_of_running_text(self):
+        cat = agentg2p.assets.Catalog(BUNDLE)
+        for d in cat.dictionaries:
+            self.assertIsNotNone(d.text_words, d.id)
+            self.assertLessEqual(d.text_words, d.words, d.id)
+        thai_cv = cat.by_id["mfa/thai_cv"]
+        self.assertGreater(thai_cv.words, cat.by_id["mfa/thai_mfa"].words)   # mostly sentences
+        self.assertLess(thai_cv.text_words, thai_cv.words / 2)
+        self.assertTrue(any("not words of running text" in n for n in thai_cv.notes))
+        self.assertEqual(cat.resolve("th").id, "mfa/thai_mfa")
+        self.assertEqual(cat.resolve("pl").id, "mfa/polish_mfa")
+
     def test_lookup_and_models(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

@@ -12,7 +12,7 @@ Output folder:
   model, and a "release" section with the size and SHA-256 of each asset.
 The tar files are deterministic (sorted, with zero mtimes and owners).
 
-Usage: python tools/make_release.py --bundle <data folder> --out <release dir> --tag v0.1.0
+Usage: python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD
 Then:  upload <release dir>/* to the GitHub release, in batches. Refer to RELEASING.md.
 """
 

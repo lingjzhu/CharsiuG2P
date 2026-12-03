@@ -11,7 +11,7 @@ os.environ.setdefault("AGENTG2P_OFFLINE", "1")  # tests never download
 sys.path.insert(0, str(ROOT / "src"))
 
 from agentg2p.lexicon import Lexicon, parse_line  # noqa: E402
-from agentg2p.text import Segmenter, split_spans  # noqa: E402
+from agentg2p.text import MAX_SEGMENT_CHARS, Segmenter, is_text_entry, split_spans  # noqa: E402
 
 
 class ParseTest(unittest.TestCase):
@@ -68,6 +68,15 @@ class SplitTest(unittest.TestCase):
         self.assertEqual([s for s, w in split_spans("नमस्ते दुनिया") if w], ["नमस्ते", "दुनिया"])
         self.assertEqual([s for s, w in split_spans("می‌خواهم") if w], ["می‌خواهم"])
         self.assertEqual([s for s, w in split_spans("abc123") if w], ["abc"])
+
+    def test_text_entries(self):
+        for entry in ("Poco", "ice cream", "'cause", "dogs'", "well-known", "नमस्ते", "می‌خواهم",
+                      "Donaudampfschifffahrtsgesellschaft", "ก" * MAX_SEGMENT_CHARS):
+            self.assertTrue(is_text_entry(entry), entry)
+        # Common Voice transcript tokens, sentences without spaces, digits, abbreviations.
+        for entry in ('"...Poco', "szkole,", "głowie!\"", "खोदा।", "ice  cream", " ice", "3D", "U.S.", "",
+                      "ก" * (MAX_SEGMENT_CHARS + 1), "ฉันไม่เชื่อคุณหรอก"):
+            self.assertFalse(is_text_entry(entry), entry)
 
 
 class SegmenterTest(unittest.TestCase):

@@ -79,11 +79,12 @@ The window uses a small server on `127.0.0.1`. Only the window can use this serv
 
 ## Data
 
-The dictionaries and models (1.6 GB in total) are on the [v0.1.0 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/v0.1.0). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
+The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
 
 - agentg2p keeps the data in `~/.cache/agentg2p`. To use a different folder, set `AGENTG2P_DATA`.
 - To download data before you use it, run `agentg2p --download de fr ja`. To download all data, run `agentg2p --download-all`. In Python, use `agentg2p.download("de", "fr")`.
 - To stop all downloads, set `AGENTG2P_OFFLINE=1`.
+- If the data folder contains data from an older release, agentg2p changes it to the release of the code when it opens the folder. It downloads again only the files that changed.
 
 ## Languages and dictionaries
 
@@ -95,7 +96,7 @@ The dictionaries and models (1.6 GB in total) are on the [v0.1.0 release](https:
 
   For a macrolanguage, agentg2p uses a member language (`zh` → Mandarin, `ar` → an Arabic variety, `no` → Bokmål or Nynorsk).
 - **More than one dictionary:** Most languages have more than one dictionary. Each dictionary has its own transcription convention, for example the MFA phone set, or WikiPron broad or narrow IPA.
-- **Default dictionary:** The default is the largest IPA dictionary for the language. An ARPAbet, jamo, pinyin or Prosodylab dictionary is never the default.
+- **Default dictionary:** The default is the IPA dictionary with the most words for the language. agentg2p counts only the entries that are words of running text. It does not count entries with punctuation or digits, for example the Common Voice transcript tokens `szkole,` and `"...Poco`. In a script without spaces, it also does not count entries of more than 16 characters (sentences). An ARPAbet, jamo, pinyin or Prosodylab dictionary is never the default.
 - **Varieties:** A language code without a variety (`en`, `eng`) gives the dictionaries of all varieties (`eng-us`, `eng-uk` and others). For English, Vietnamese and Armenian, the default comes from the main variety: US English (`eng-us`), Northern Vietnamese (`vie-n`) and Eastern Armenian (`hye-e`). For other languages, a dictionary without a variety has priority. To use a different variety, give its code, for example `en-GB`.
 - **Specific dictionary:** If the convention is important, use `dictionary=` or `source=`. The lookup and the models always use the same dictionary. Thus the output always has one convention.
 - **Language code or dictionary name:** Some Charsiu dictionaries have a language code as name, for example `rus`. A language code always gives the default dictionary of the language. Thus `rus`, `ru` and `Russian` give the same dictionary. To use the Charsiu dictionary, give its ID: `dictionary="charsiu/rus"`.

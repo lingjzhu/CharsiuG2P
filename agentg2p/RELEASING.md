@@ -3,7 +3,7 @@
 The code and the data have separate releases:
 
 - **Code:** PyPI has the code as the `agentg2p` package. The version is `__version__` in `src/agentg2p/__init__.py`.
-- **Data:** A GitHub release contains the dictionaries and models. The current data release is [`v0.1.0`](https://github.com/extreme-coder/agentg2p-lib/releases/tag/v0.1.0). The code downloads from the release in `DATA_RELEASE` in `src/agentg2p/remote.py`.
+- **Data:** A GitHub release contains the dictionaries and models. The current data release is [`data-2026.12.02`](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02). The first data release, `v0.1.0`, was also the first code release. The code downloads from the release in `DATA_RELEASE` in `src/agentg2p/remote.py`.
 
 ## One-time PyPI configuration (trusted publishing, no API token)
 
@@ -50,7 +50,7 @@ The code and the data have separate releases:
    ```
    The release starts `publish.yml`. This workflow builds and checks the package, and uploads it to PyPI. If the tag is different from the package version (for example, a release with data only), the workflow builds the package but does not upload it.
 
-   Use `--latest=false` while `v0.1.0` contains the data. Then the "Latest" badge stays on the release with the data files.
+   Use `--latest=false`. Then the "Latest" badge stays on the current data release.
 7. **Final check:** In a new environment, run `pip install agentg2p==X.Y.Z`. Then run `agentg2p --version` and `agentg2p -l de "Guten Morgen"`.
 
 After you upload a version to PyPI, you cannot replace it. You can only yank it. If a release has a problem, release `X.Y.(Z+1)`.
@@ -60,19 +60,20 @@ Without trusted publishing, use a PyPI API token: `python -m build && python -m 
 ## Release new data
 
 1. Build the data folder in the AgentG2P research project. The data folder must contain `manifest.json`, `lexicons/`, `fst/` and `byt5/`.
-2. Pack the data folder:
-   `python tools/make_release.py --bundle <data folder> --out <release dir> --tag vA.B.C`
-3. Upload the files to a draft release. When all files are on the release, publish it:
+2. Select the tag `data-YYYY.MM.DD` (the date of the build, the same as `version` in the manifest). A data tag must start with `data-`. Then it cannot be the same as a code tag `vX.Y.Z`, and `publish.yml` does not upload the package for it.
+3. Pack the data folder:
+   `python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD`
+4. Upload the files to a draft release. When all files are on the release, publish it:
    ```bash
-   gh release create vA.B.C --draft --title "agentg2p data vA.B.C" --notes-file <notes>
-   gh release upload vA.B.C <release dir>/*      # in batches of approximately 60 files
-   gh release edit vA.B.C --draft=false
+   gh release create data-YYYY.MM.DD --draft --latest --title "agentg2p data YYYY.MM.DD" --notes-file <notes>
+   gh release upload data-YYYY.MM.DD <release dir>/*      # in batches of approximately 60 files
+   gh release edit data-YYYY.MM.DD --draft=false
    ```
-4. Change the code to use the new data:
-   - In `src/agentg2p/remote.py`, set `DATA_RELEASE = "vA.B.C"`.
+5. Change the code to use the new data:
+   - In `src/agentg2p/remote.py`, set `DATA_RELEASE = "data-YYYY.MM.DD"`.
    - In `pyproject.toml`, change the `Data` URL.
    - Release a new code version (refer to the procedure above).
 
-   Older code versions continue to use their own data release.
+   When the new code opens a data folder from an older release, it downloads the new manifest. Then it removes the files of the archives that changed (their SHA-256 is different), and downloads them again when it uses them. Code 0.1.1 and older does not update a data folder: it uses the manifest in the folder, and downloads from its own release. Do not delete an older data release, because older code downloads from it.
 
 Each asset must be smaller than 2 GB (the GitHub limit). Now, the largest asset is 49 MB.

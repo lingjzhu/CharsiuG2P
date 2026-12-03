@@ -1,9 +1,12 @@
 # Changelog
 
-`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `v0.1.0`).
+`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.02`).
 
 ## 0.1.2 (not released)
 
+- Fix: the default dictionary was the dictionary with the most entries. Some Common Voice dictionaries contain many transcript tokens with punctuation (43% of `mfa/polish_cv`) or full sentences (65% of `mfa/thai_cv`). agentg2p cannot find these entries in text. Now the default is the dictionary with the most words of running text (`text_words` in the manifest). The default changes for 1 language: Thai, from `mfa/thai_cv` to `mfa/thai_mfa`. A dictionary with 10% or more of such entries has a note, because its test PER includes them.
+- New data release `data-2026.12.02`. The archives are the same as in `v0.1.0`. Only `manifest.json` changed: it has `text_words` and the new notes. Data release tags now start with `data-`, so that they are different from code version tags.
+- A data folder from an older data release changes to the release of the code when agentg2p opens it. agentg2p downloads the new manifest and removes only the files of the archives that changed. Archives always come from the release of the manifest that lists them, so their SHA-256 values agree.
 - Fix: a language code without a variety gave only the dictionaries without a variety. For example, `dictionaries("eng")` and `agentg2p --list eng` gave 1 of the 15 English dictionaries. Now the code gives the dictionaries of all varieties, also in the desktop window. The default dictionary changes for 3 languages:
   - English: `mfa/english_mfa` (test PER 22.17%) changes to `charsiu/eng-us` (7.57%), from the main variety US English.
   - Vietnamese: `mfa/vietnamese_cv` (2,789 words) changes to `charsiu/vie-n` (70,901 words), from the main variety Northern Vietnamese.

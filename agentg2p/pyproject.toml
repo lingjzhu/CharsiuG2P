@@ -38,7 +38,7 @@ Homepage = "https://github.com/extreme-coder/agentg2p-lib"
 Source = "https://github.com/extreme-coder/agentg2p-lib"
 Issues = "https://github.com/extreme-coder/agentg2p-lib/issues"
 Changelog = "https://github.com/extreme-coder/agentg2p-lib/blob/main/CHANGELOG.md"
-Data = "https://github.com/extreme-coder/agentg2p-lib/releases/tag/v0.1.0"
+Data = "https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02"
 
 [project.scripts]
 agentg2p = "agentg2p.cli:main"

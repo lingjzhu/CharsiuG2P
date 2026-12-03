@@ -53,6 +53,26 @@ def is_word_char(ch: str) -> bool:
     return unicodedata.category(ch)[0] in "LM"
 
 
+def is_text_entry(entry: str) -> bool:
+    """Return True if agentg2p can find a dictionary entry in running text.
+
+    Such an entry is one word, or words with one space between them. In a
+    script without spaces, each word has at most MAX_SEGMENT_CHARS characters.
+    Some dictionaries also contain transcript tokens with punctuation
+    ("szkole,") and full sentences. These entries are not words of running text.
+    """
+    spans = split_spans(entry)
+    if len(spans) % 2 == 0:
+        return False
+    for k, (piece, is_word) in enumerate(spans):
+        if k % 2:
+            if is_word or piece != " ":
+                return False
+        elif not is_word or (len(piece) > MAX_SEGMENT_CHARS and any(map(is_unsegmented, piece))):
+            return False
+    return True
+
+
 @dataclass
 class Token:
     """One piece of the input text.

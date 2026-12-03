@@ -41,7 +41,7 @@ def main(argv=None) -> int:
     p.add_argument("--download-all", action="store_true", help="download all dictionaries (approximately 1.5 GB)")
     p.add_argument("--data-dir", help="data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p)")
     p.add_argument("--version", action="version",
-                   version=f"agentg2p {__version__} (data {remote.DATA_RELEASE})")
+                   version=f"agentg2p {__version__} ({remote.DATA_RELEASE})")
     args = p.parse_args(argv)
 
     try:

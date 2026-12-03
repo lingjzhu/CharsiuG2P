@@ -49,6 +49,7 @@ def find_data_dir(explicit: Optional[Union[str, Path]] = None) -> Path:
     tried = candidate_dirs(explicit)
     for d in tried:
         if (d / "manifest.json").is_file():
+            remote.update_data(d)
             return d
         if explicit:
             break
@@ -76,6 +77,8 @@ class DictionaryInfo:
     lexicon: str
     backend: str
     alphabet: str = ""
+    # Entries that are words of running text (text.is_text_entry). None in older manifests.
+    text_words: Optional[int] = None
     fst: Optional[str] = None
     asset: Optional[str] = None
     scores: Dict[str, dict] = field(default_factory=dict)
@@ -176,8 +179,11 @@ class Catalog:
     def _rank(d: DictionaryInfo):
         base, _, variety = d.lang.partition("-")
         group = 0 if d.lang == MAIN_VARIETY.get(base) else 2 if variety else 1
+        # Size counts only words of running text. Some Common Voice dictionaries
+        # contain many tokens with punctuation, or full sentences (mfa/thai_cv).
+        size = d.text_words if d.text_words is not None else d.words
         return (d.name.endswith("_filtered"), d.source_tag in NON_IPA_SOURCES,
-                "inventory" in " ".join(d.notes), group, -d.words, d.id)
+                "inventory" in " ".join(d.notes), group, -size, d.id)
 
     def resolve(self, lang: Optional[str] = None, dictionary: Optional[str] = None,
                 source: Optional[str] = None) -> DictionaryInfo:

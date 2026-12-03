@@ -32,11 +32,11 @@ def make_bundle(root: Path) -> None:
                   root / "lexicons" / "toy" / "abc.tsv.gz")
     write_lexicon({"Hund": [["h", "ʊ", "n", "t"]]}, root / "lexicons" / "toy" / "deu.tsv.gz")
 
-    def entry(name, lang, words, backend, fst, scores, source_tag="toy"):
+    def entry(name, lang, words, backend, fst, scores, source_tag="toy", **extra):
         return {"id": f"toy/{name}", "source": "toy", "name": name, "lang": lang,
                 "source_tag": source_tag, "words": words, "lexicon": f"lexicons/toy/{name}.tsv.gz",
                 "alphabet": "abc " if name == "abc" else "Hdnu", "backend": backend, "fst": fst,
-                "scores": scores, "notes": []}
+                "scores": scores, "notes": [], **extra}
 
     manifest = {"format": 1, "models": {"byt5-pooled": {"path": "byt5/missing", "kind": "byt5"}},
                 "dictionaries": [
@@ -50,6 +50,10 @@ def make_bundle(root: Path) -> None:
                     entry("eng_us", "eng-us", 5, "fst", None, {}),
                     entry("eng", "eng-us", 1, "fst", None, {}),  # a code as name, as in Charsiu
                     entry("eng_mix", "eng", 50, "fst", None, {}),
+                    # Most entries of tha_cv are sentences, so only 30 are words of running text.
+                    entry("tha_cv", "tha", 100, "fst", None, {}, text_words=30),
+                    entry("tha_mfa", "tha", 50, "fst", None, {}, text_words=50),
+                    entry("tha_old", "tha", 40, "fst", None, {}),  # an older manifest: no text_words
                 ]}
     (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -127,6 +131,13 @@ class G2PTest(unittest.TestCase):
         self.assertEqual(cat.resolve("de-CH").id, "toy/deu_ch")
         self.assertEqual(cat.resolve("en-AU").id, "toy/eng_us")     # unknown variety: the language default
         self.assertEqual([d.id for d in cat.candidates("en-GB")], ["toy/eng_uk"])
+
+    def test_default_counts_words_of_running_text(self):
+        cat = Catalog(self.root)
+        self.assertEqual([d.id for d in cat.candidates("th")], ["toy/tha_mfa", "toy/tha_old", "toy/tha_cv"])
+        self.assertEqual(cat.resolve("Thai").id, "toy/tha_mfa")
+        self.assertEqual(cat.by_id["toy/tha_cv"].text_words, 30)
+        self.assertIsNone(cat.by_id["toy/tha_old"].text_words)
 
     def test_code_has_priority_over_dictionary_name(self):
         cat = Catalog(self.root)
