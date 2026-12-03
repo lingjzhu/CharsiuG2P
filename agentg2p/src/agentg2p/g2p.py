@@ -16,7 +16,7 @@ import threading
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Union
+from typing import Callable, Dict, Iterable, List, Optional, Union
 
 from . import byt5 as byt5_mod
 from .assets import Catalog, DictionaryInfo, get_catalog
@@ -80,6 +80,7 @@ class G2P:
         self.segmenter = Segmenter(self.lexicon)
         self.device = device
         self._alphabet = frozenset(self.info.alphabet)
+        self._fst_keeps: Optional[Callable[[str], bool]] = None
         self.backends = self._backend_order(backend)
         self._warned = set()
 
@@ -122,37 +123,70 @@ class G2P:
             return False
         return self.catalog.ensure_model(name)  # downloads the model on first use
 
-    def _model_form(self, word: str) -> str:
-        """Return the word in the form that the models saw in training.
+    def _fst(self) -> FSTModel:
+        return _load_fst(str(self.catalog.path(self.info.fst)))
+
+    def _known(self, backend: Optional[str] = None) -> Optional[Callable[[str], bool]]:
+        """Return a test for the characters that ``backend`` knows, or None if there is no test.
+
+        The FST knows the characters in its symbol table and removes the
+        other characters. These can be fewer than the characters of the
+        dictionary, because the FST knows only the entries that aligned in
+        training. For ByT5 (and for ``backend=None``), the known characters
+        are the characters of the dictionary.
+        """
+        if backend == "fst" and self.info.fst:
+            if self._fst_keeps is None and self.catalog.path(self.info.fst).is_file():
+                self._fst_keeps = self._fst().keeps
+            if self._fst_keeps is not None:
+                return self._fst_keeps
+        return self._alphabet.__contains__ if self._alphabet else None
+
+    def _model_form(self, word: str, backend: Optional[str] = None) -> str:
+        """Return the word in the form that the model saw in training.
 
         For each character, this method uses the first of these forms that the
-        dictionary uses: the character, its lowercase form, its uppercase form.
-        If the dictionary uses none of these forms, the character does not
-        change. Thus "Morgen" becomes "morgen" for a lowercase dictionary. It
-        stays "Morgen" for a dictionary that writes nouns with a capital
-        letter. Abkhaz Ӏ also stays the same in a dictionary that uses it.
+        model knows (see ``_known``): the character, its lowercase form, its
+        uppercase form. If the model knows none of these forms, the character
+        does not change. Thus "Morgen" becomes "morgen" for a lowercase
+        dictionary. It stays "Morgen" for a dictionary that writes nouns with
+        a capital letter. Abkhaz Ӏ also stays the same in a dictionary that
+        uses it. For the FST of wiktionary/ita_latn_broad, "Xilofonix" becomes
+        "xilofonix": the dictionary has "X", but the FST does not know it.
         """
         word = nfc(word)
-        alphabet = self._alphabet
-        if not alphabet:
+        known = self._known(backend)
+        if known is None:
             return word
         out = []
         for ch in word:
-            if ch in alphabet or ch == " ":
+            if ch == " " or known(ch):
                 out.append(ch)
                 continue
             low, up = ch.lower(), ch.upper()
-            if all(c in alphabet for c in low):
+            if all(known(c) for c in low):
                 out.append(low)
-            elif all(c in alphabet for c in up):
+            elif all(known(c) for c in up):
                 out.append(up)
             else:
                 out.append(ch)
         return nfc("".join(out))
 
+    def _unknown(self, word: str, backend: Optional[str] = None) -> List[str]:
+        """Return the characters of ``word`` that ``backend`` does not know, each one time.
+
+        The FST removes these characters. ByT5 uses them, but it did not see
+        them in the dictionary.
+        """
+        known = self._known(backend)
+        if known is None:
+            return []
+        form = self._model_form(word, backend)
+        return list(dict.fromkeys(c for c in form if not c.isspace() and not known(c)))
+
     def _run_backend(self, name: str, forms: List[str]) -> List[Optional[List[str]]]:
         if name == "fst":
-            fst = _load_fst(str(self.catalog.path(self.info.fst)))
+            fst = self._fst()
             return [fst.decode(f) for f in forms]
         model = _load_byt5(str(self.catalog.path(self.catalog.models[name]["path"])), self.device)
         return model.predict([(self.info.lang, self.info.source_tag, f) for f in forms])
@@ -168,21 +202,24 @@ class G2P:
         self._predict_into(words, results, sources)
         return results
 
-    def _predict_into(self, words, results, sources) -> None:
-        forms = [self._model_form(w) for w in words]
-        todo = [k for k in range(len(words)) if forms[k]]
+    def _predict_into(self, words, results, sources, forms=None) -> None:
+        """Fill ``results`` and ``sources``, and ``forms`` (the text that the model got) if given."""
+        todo = [k for k in range(len(words)) if words[k]]
         for name in self.backends:
             # Checked lazily: a fallback model is only downloaded if some word needs it.
             if not todo:
                 break
             if not self._usable(name):
                 continue
-            uniq = list(dict.fromkeys(forms[k] for k in todo))
-            out = dict(zip(uniq, self._run_backend(name, uniq)))
             label = "fst" if name == "fst" else "byt5"
+            form = {k: self._model_form(words[k], label) for k in todo}  # the FST knows fewer characters
+            uniq = list(dict.fromkeys(form.values()))
+            out = dict(zip(uniq, self._run_backend(name, uniq)))
             for k in todo:
-                if out.get(forms[k]):
-                    results[k], sources[k] = out[forms[k]], label
+                if out.get(form[k]):
+                    results[k], sources[k] = out[form[k]], label
+                    if forms is not None:
+                        forms[k] = form[k]
             todo = [k for k in todo if results[k] is None]
 
     # ---- public API -------------------------------------------------------------
@@ -203,10 +240,11 @@ class G2P:
         if pending:
             results: List[Optional[List[str]]] = [None] * len(pending)
             sources: List[Optional[str]] = [None] * len(pending)
-            self._predict_into([t.text for t in pending], results, sources)
-            for tok, phones, src in zip(pending, results, sources):
+            forms: List[Optional[str]] = [None] * len(pending)
+            self._predict_into([t.text for t in pending], results, sources, forms)
+            for tok, phones, src, form in zip(pending, results, sources, forms):
                 tok.phones, tok.source = phones, src
-                tok.form = self._model_form(tok.text)
+                tok.form = form if form is not None else self._model_form(tok.text)
                 tok.variants = [phones] if phones else []
         return tokens
 

@@ -76,6 +76,7 @@ class DictionaryInfo:
     words: int
     lexicon: str
     backend: str
+    # The characters of the dictionary's words. The FST can know fewer (G2P._known).
     alphabet: str = ""
     # Entries that are words of running text (text.is_text_entry). None in older manifests.
     text_words: Optional[int] = None

@@ -31,6 +31,9 @@ def make_bundle(root: Path) -> None:
     write_lexicon({"cab": [["k", "a", "b"], ["k", "æ", "b"]], "ba ba": [["b", "a", "b", "a"]]},
                   root / "lexicons" / "toy" / "abc.tsv.gz")
     write_lexicon({"Hund": [["h", "ʊ", "n", "t"]]}, root / "lexicons" / "toy" / "deu.tsv.gz")
+    # The words of abcd have "A" and "d", but its FST (the toy FST) knows only a, b and c,
+    # as when entries with these letters did not align in training.
+    write_lexicon({"Acd": [["k", "d"]], "bad": [["b", "a", "d"]]}, root / "lexicons" / "toy" / "abcd.tsv.gz")
 
     def entry(name, lang, words, backend, fst, scores, source_tag="toy", **extra):
         return {"id": f"toy/{name}", "source": "toy", "name": name, "lang": lang,
@@ -41,6 +44,7 @@ def make_bundle(root: Path) -> None:
     manifest = {"format": 1, "models": {"byt5-pooled": {"path": "byt5/missing", "kind": "byt5"}},
                 "dictionaries": [
                     entry("abc", "abc", 2, "fst", "fst/toy/abc.npz", {"fst": {"per": 0.1}}),
+                    entry("abcd", "abd", 2, "fst", "fst/toy/abc.npz", {"fst": {"per": 0.1}}, alphabet="Aabcd"),
                     entry("deu", "deu", 1, "byt5-pooled", None, {"byt5-pooled": {"per": 0.2}}),
                     entry("deu_small", "deu", 0, "fst", None, {}),
                     entry("deu_ch", "deu-ch", 10, "fst", None, {}),
@@ -90,6 +94,17 @@ class G2PTest(unittest.TestCase):
     def test_unknown_characters_dropped(self):
         g = G2P("abc", data_dir=self.root)
         self.assertEqual(g.word("abd"), ["x", "z"])
+
+    def test_fst_letters_decide_the_case(self):
+        g = G2P(dictionary="toy/abcd", data_dir=self.root)
+        self.assertEqual(g._model_form("Ab"), "Ab")          # the dictionary has "A"
+        self.assertEqual(g._model_form("Ab", "fst"), "ab")   # its FST does not
+        self.assertEqual(g.word("Ab"), ["x", "z"])           # not ["y"], with "A" dropped
+        tok = [t for t in g("Ab") if t.is_word][0]
+        self.assertEqual((tok.phones, tok.source, tok.form), (["x", "z"], "fst", "ab"))
+        self.assertEqual(g._unknown("Abd", "fst"), ["d"])    # the FST drops "d"
+        self.assertEqual(g._unknown("Abd", "byt5"), [])      # ByT5 saw "d" in the dictionary
+        self.assertEqual(g._unknown("Abé", "byt5"), ["é"])
 
     def test_byt5_backend_missing_falls_back(self):
         g = G2P("deu", data_dir=self.root)

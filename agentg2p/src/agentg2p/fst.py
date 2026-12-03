@@ -232,6 +232,10 @@ class FSTModel:
         """Return all single graphemes that the model knows."""
         return set(self._single)
 
+    def keeps(self, ch: str) -> bool:
+        """Return True if ``decode`` uses the character ``ch``. It removes the other characters."""
+        return RESERVED.get(ch, ch) in self._table
+
     def _arcs(self, state: int, label: int) -> Tuple[int, int]:
         lo, hi = self._ptr[state], self._ptr[state + 1]
         if hi - lo <= 8:

@@ -131,13 +131,14 @@ class Api:
             return "No transcription: no model gave an output for this word"
         if source == "lexicon":
             return None
-        form = g2p._model_form(text)
-        unknown = list(dict.fromkeys(c for c in form if not c.isspace() and c not in g2p._alphabet))
-        if not unknown or not g2p._alphabet:
+        # The FST can know fewer letters than the dictionary has, so the FST's own letters decide.
+        unknown = g2p._unknown(text, source)
+        if not unknown:
             return None
         letters = " ".join(unknown)
         if source == "fst":
-            return f"{letters} dropped: not in this dictionary's alphabet"
+            what = "this letter" if len(unknown) == 1 else "these letters"
+            return f"{letters} dropped: the FST does not know {what}"
         return f"{letters} never appear in this dictionary, so this guess is less reliable"
 
     def _notes(self, g2p: G2P, backend: str) -> List[str]:

@@ -4,6 +4,9 @@
 
 ## 0.1.2 (not released)
 
+- Fix: the FST knows only the letters of the dictionary entries that aligned in training. In 89 dictionaries, the FST does not know some letters of the dictionary (840 letters in total). agentg2p changed the case of a letter to the case of the dictionary, not of the FST, and the desktop window flagged only the letters that are not in the dictionary. Thus the FST dropped some letters with no flag. For example, `Xilofonix` in `wiktionary/ita_latn_broad` gave `i l o f o n i k s`. Now:
+  - agentg2p changes a letter to the case that the FST knows (82 letters in 16 dictionaries). `Xilofonix` gives `k s i l o f o n i k s`. Only words with a letter that the FST dropped change.
+  - The desktop window flags each letter that the FST drops: "啻 dropped: the FST does not know this letter".
 - Fix: the default dictionary was the dictionary with the most entries. Some Common Voice dictionaries contain many transcript tokens with punctuation (43% of `mfa/polish_cv`) or full sentences (65% of `mfa/thai_cv`). agentg2p cannot find these entries in text. Now the default is the dictionary with the most words of running text (`text_words` in the manifest). The default changes for 1 language: Thai, from `mfa/thai_cv` to `mfa/thai_mfa`. A dictionary with 10% or more of such entries has a note, because its test PER includes them.
 - New data release `data-2026.12.02`. The archives are the same as in `v0.1.0`. Only `manifest.json` changed: it has `text_words` and the new notes. Data release tags now start with `data-`, so that they are different from code version tags.
 - A data folder from an older data release changes to the release of the code when agentg2p opens it. agentg2p downloads the new manifest and removes only the files of the archives that changed. Archives always come from the release of the manifest that lists them, so their SHA-256 values agree.

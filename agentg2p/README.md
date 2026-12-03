@@ -107,7 +107,8 @@ The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02 releas
 - **Dictionary entries with more than one word** ("ice cream", Vietnamese syllable groups): agentg2p transcribes these words as one unit. If more than one entry is possible, it uses the longest entry.
 - **Hyphenated compounds:** If a hyphenated compound is not in the dictionary, agentg2p divides it at the hyphens.
 - **Scripts without spaces** (Chinese, Japanese, Thai, Lao, Khmer, Burmese): agentg2p divides the text into dictionary words. A model transcribes the parts that are not in the dictionary.
-- **Case:** Before a word goes to a model, agentg2p changes each letter to the case that the dictionary uses. For example, `Morgen` becomes `morgen` for a lowercase dictionary. It stays `Morgen` for a dictionary that writes nouns with a capital letter.
+- **Case:** Before a word goes to a model, agentg2p changes each letter to the case that the model knows. For example, `Morgen` becomes `morgen` for a lowercase dictionary. It stays `Morgen` for a dictionary that writes nouns with a capital letter. The FST knows only the letters of the dictionary entries that aligned in training. Thus, it can know fewer letters than the dictionary. For example, the `wiktionary/ita_latn_broad` FST changes `Xilofonix` to `xilofonix`, because it does not know `X`.
+- **Unknown letters:** The FST does not use the letters that it does not know. ByT5 uses all letters, also the letters that are not in the dictionary. The desktop window flags the letters that the FST does not use, and the letters that are not in the dictionary.
 
 ## Accuracy
 

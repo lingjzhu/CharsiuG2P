@@ -58,6 +58,8 @@ class ToyModelTest(unittest.TestCase):
         self.assertEqual(self.model.decode("ad"), ["x"])
         self.assertEqual(self.model.decode("a\u2603b"), ["x", "z"])
         self.assertIsNone(self.model.decode("dd"))
+        # keeps() is the same test: "}" and " " are escaped like training, "|" and "_" are reserved.
+        self.assertEqual([c for c in "a} bd|_\u2603" if self.model.keeps(c)], ["a", "}", " ", "b"])
 
     def test_cost(self):
         m = self.model

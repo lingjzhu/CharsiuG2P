@@ -60,9 +60,18 @@ class ApiTest(ToyBundle):
                                ("word", "zzz", None, None), ("number", "9", None, None)])
         self.assertIsNone(rows[0]["flag"])
         self.assertEqual(rows[0]["variants"], [["k", "a", "b"], ["k", "æ", "b"]])
-        self.assertEqual(rows[1]["flag"], "d dropped: not in this dictionary's alphabet")
+        self.assertEqual(rows[1]["flag"], "d dropped: the FST does not know this letter")
         self.assertTrue(rows[2]["flag"].startswith("No transcription"))
         self.assertEqual(rows[3]["flag"], "Numbers are not read out")
+
+    def test_flags_letters_that_the_fst_drops(self):
+        # toy/abcd has "A" and "d" in its words, but its FST knows only a, b and c.
+        rows = self.api.words("toy/abcd", ["Ab", "abd", "dAd"])["rows"]
+        self.assertEqual([(r["phones"], r["flag"]) for r in rows[:2]],
+                         [(["x", "z"], None), (["x", "z"], "d dropped: the FST does not know this letter")])
+        self.assertEqual(rows[2]["flag"], "d dropped: the FST does not know this letter")  # "A" becomes "a"
+        rows = self.api.transcribe("toy/abcd", "abdé")["rows"]
+        self.assertEqual(rows[0]["flag"], "d é dropped: the FST does not know these letters")
 
     def test_output_is_the_library_output(self):
         text = "cab ab, ba ba!"
@@ -178,6 +187,14 @@ class RealBundleTest(unittest.TestCase):
         names = {l["tag"]: l["name"] for l in api.languages()}
         self.assertEqual(names["acw"], "Hijazi Arabic")
         self.assertFalse([t for t, n in names.items() if n == t], "every language has an English name")
+
+    def test_letters_of_the_fst_decide(self):
+        # These dictionaries have letters that their FST does not know (entries that did not align).
+        api = ui_server.Api(BUNDLE)
+        row = api.words("wiktionary/ita_latn_broad", ["Xilofonix"], backend="fst")["rows"][0]
+        self.assertEqual((row["phones"][:3], row["flag"]), (["k", "s", "i"], None))  # "X" becomes "x"
+        row = api.words("wiktionary/och_hani_zhengzhang_broad", ["不啻"], backend="fst", use_lexicon=False)["rows"][0]
+        self.assertEqual((row["source"], row["flag"]), ("fst", "啻 dropped: the FST does not know this letter"))
 
 
 if __name__ == "__main__":
