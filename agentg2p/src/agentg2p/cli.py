@@ -61,7 +61,7 @@ def main(argv=None) -> int:
             p.error("give --lang or --dictionary")
         g2p = G2P(args.lang, dictionary=args.dictionary, source=args.source, backend=args.backend,
                   use_lexicon=not args.no_lexicon, data_dir=args.data_dir)
-    except (DataNotFound, DownloadError, KeyError, ValueError) as e:
+    except (DataNotFound, DownloadError, ImportError, KeyError, ValueError) as e:
         print(f"agentg2p: {e}", file=sys.stderr)
         return 2
 

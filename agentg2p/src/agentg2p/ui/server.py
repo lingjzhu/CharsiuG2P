@@ -112,6 +112,9 @@ class Api:
                                      use_lexicon=bool(use_lexicon), data_dir=self.data_dir)
             except DataNotFound as e:
                 raise self._download_error(self._resolve(dictionary), e) from e
+            except ImportError as e:
+                raise UserError("ByT5 is not installed. Install it with: "
+                                "pip install 'agentg2p[neural]'", str(e)) from e
         return self._g2p[key]
 
     @staticmethod
@@ -128,6 +131,11 @@ class Api:
     @staticmethod
     def _flag(g2p: G2P, text: str, source: Optional[str], phones) -> Optional[str]:
         if not phones:
+            # The FST knew no letter of the word, and ByT5 does not get letters of a different script.
+            outside = g2p._unknown(text, "byt5")
+            if outside:
+                verb = "appears" if len(outside) == 1 else "appear"
+                return f"No transcription: {' '.join(outside)} never {verb} in this dictionary"
             return "No transcription: no model gave an output for this word"
         if source == "lexicon":
             return None

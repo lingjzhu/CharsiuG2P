@@ -10,7 +10,9 @@ FST if the PER is the same):
 - a ByT5 model (pooled or per-source). Its input starts with the language and
   source tags of the dictionary.
 If the selected backend is not available or gives no output, the pipeline
-uses the other backend.
+uses the other backend. The output must keep the convention of the
+dictionary, so ByT5 transcribes such a word only if the dictionary has all its
+letters. If you select a backend, only that backend transcribes.
 """
 
 import threading
@@ -62,9 +64,10 @@ class G2P:
     dictionary: a dictionary ID, for example "mfa/german_mfa". It has priority over ``lang``.
     source: use only the dictionaries from this source or source tag ("mfa", "wikipron-broad").
         If the dictionary has a different source, G2P raises KeyError.
-    backend: "auto" (the backend that the build selected for this dictionary),
-        "fst", "byt5" (the ByT5 model that the build selected, or the pooled
-        model), or a model name, for example "byt5-pooled".
+    backend: "auto" (the backend that the build selected for this dictionary, and the
+        other backend for the words that it cannot transcribe), "fst", "byt5" (the ByT5
+        model that the build selected, or the pooled model), or a model name, for example
+        "byt5-pooled". If you give a backend, only that backend transcribes.
     use_lexicon: if False, do not use the dictionary (model only).
     data_dir: the data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p).
     device: the torch device for ByT5 (default: CUDA if it is available, or CPU).
@@ -101,15 +104,18 @@ class G2P:
     def _backend_order(self, backend: str) -> List[str]:
         if backend == "auto":
             first = self.info.backend
-        elif backend == "byt5":
-            first = self._byt5_choice()
+            return [first, self._byt5_choice() if first == "fst" else "fst"]
+        if backend == "byt5":
+            name = self._byt5_choice()
         elif backend == "fst" or backend in self.catalog.models:
-            first = backend
+            name = backend
         else:
             raise ValueError(f"unknown backend {backend!r}: use auto, fst, byt5 or one of "
                              f"{sorted(self.catalog.models)}")
-        second = self._byt5_choice() if first == "fst" else "fst"
-        return [first, second]
+        if name != "fst" and not byt5_mod.available():
+            raise ImportError(f"backend {backend!r} needs torch and transformers: "
+                              "pip install 'agentg2p[neural]'")
+        return [name]  # the backend that the caller selected, with no fallback
 
     def _usable(self, name: str) -> bool:
         if name == "fst":
@@ -195,7 +201,9 @@ class G2P:
     def predict(self, words: Iterable[str]) -> List[Optional[List[str]]]:
         """Return the model output only (no dictionary).
 
-        If the first backend gives no output for a word, the second backend transcribes it.
+        With backend="auto": if the first backend gives no output for a word, the
+        second backend transcribes it. ByT5 does this only if the dictionary has
+        all the letters of the word (see ``_predict_into``).
         """
         words = list(words)
         results: List[Optional[List[str]]] = [None] * len(words)
@@ -206,13 +214,20 @@ class G2P:
     def _predict_into(self, words, results, sources, forms=None) -> None:
         """Fill ``results`` and ``sources``, and ``forms`` (the text that the model got) if given."""
         todo = [k for k in range(len(words)) if words[k]]
-        for name in self.backends:
+        for i, name in enumerate(self.backends):
+            label = "fst" if name == "fst" else "byt5"
+            if i > 0 and label == "byt5":
+                # The FST gave no output, usually because it knows no letter of the word.
+                # For a word in a different script, ByT5 gives the phones of a different
+                # convention (German "Привет" -> p rʲ ɪ vʲ e t̪), so it gets only the words
+                # whose letters are all in the dictionary. (The FST outputs only phones of the
+                # dictionary, so a fallback to the FST needs no such check.)
+                todo = [k for k in todo if not self._unknown(words[k], "byt5")]
             # Checked lazily: a fallback model is only downloaded if some word needs it.
             if not todo:
                 break
             if not self._usable(name):
                 continue
-            label = "fst" if name == "fst" else "byt5"
             form = {k: self._model_form(words[k], label) for k in todo}  # the FST knows fewer characters
             uniq = list(dict.fromkeys(form.values()))
             out = dict(zip(uniq, self._run_backend(name, uniq)))

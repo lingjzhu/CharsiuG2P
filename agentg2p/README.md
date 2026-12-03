@@ -49,7 +49,7 @@ g2p.transcribe("Guten Morgen", phone_sep=" ", word_sep=" | ")
 agentg2p.languages()                         # all language tags
 agentg2p.dictionaries("eng")                 # all English dictionaries, the default first
 agentg2p.G2P(dictionary="wiktionary/eng_latn_us_broad")   # a specific dictionary
-agentg2p.G2P("fra", backend="fst")           # a specific model: fst, byt5, byt5-pooled and others
+agentg2p.G2P("fra", backend="fst")           # only this model: fst, byt5, byt5-pooled and others
 ```
 
 On the command line:
@@ -114,6 +114,7 @@ The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02.2 rele
 
 - **Words in the dictionary:** agentg2p gives the first pronunciation in the dictionary. `variants()` gives all pronunciations.
 - **Other words:** Each dictionary uses the model with the lower phone error rate (PER) on the held-out 10% test set of that dictionary. If the FST and ByT5 have the same PER, the dictionary uses the FST. The median test PER of the selected model is 0.73% for MFA, 10.1% for WikiPron and 1.2% for Charsiu dictionaries. The true error rates can be slightly higher, because the same test set selected the model.
+- **Fallback:** If the model of the dictionary gives no output for a word, the other model transcribes the word. ByT5 does this only if all letters of the word are in the dictionary. For a word in a different script, ByT5 gives the phones of a different convention (`Привет` in German gave `p rʲ ɪ vʲ e t̪`). Thus such a word gets no transcription: `None`, or `?` from `transcribe()`. If you give a model with `backend=`, only that model transcribes words.
 - **Values for each dictionary:** `agentg2p --list LANG` shows them. The manifest also contains them.
 - **FST decoder:** The decoder uses only Python and numpy. It does not use the Phonetisaurus binaries, which are for Linux only. On 81,628 test words from all 717 models, it gives the same output as `phonetisaurus-g2pfst`. There are only 411 differences. For each of these words, two outputs have the same path cost, and the two decoders select different outputs.
 - **ByT5 backend:** Its output is the same as the output of the original evaluation code on 6,000 of 6,000 test words.

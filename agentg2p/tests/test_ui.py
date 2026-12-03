@@ -64,6 +64,14 @@ class ApiTest(ToyBundle):
         self.assertTrue(rows[2]["flag"].startswith("No transcription"))
         self.assertEqual(rows[3]["flag"], "Numbers are not read out")
 
+    def test_flags_words_in_a_different_script(self):
+        rows = self.api.transcribe("toy/abcd", "Привет ab")["rows"]
+        self.assertEqual([(r["text"], r["phones"], r["source"]) for r in rows],
+                         [("Привет", None, None), ("ab", ["x", "z"], "fst")])
+        self.assertEqual(rows[0]["flag"], "No transcription: П р и в е т never appear in this dictionary")
+        row = self.api.words("toy/abc", ["zzz"])["rows"][0]
+        self.assertEqual(row["flag"], "No transcription: z never appears in this dictionary")
+
     def test_flags_letters_that_the_fst_drops(self):
         # toy/abcd has "A" and "d" in its words, but its FST knows only a, b and c.
         rows = self.api.words("toy/abcd", ["Ab", "abd", "dAd"])["rows"]
@@ -195,6 +203,13 @@ class RealBundleTest(unittest.TestCase):
         self.assertEqual((row["phones"][:3], row["flag"]), (["k", "s", "i"], None))  # "X" becomes "x"
         row = api.words("wiktionary/och_hani_zhengzhang_broad", ["不啻"], backend="fst", use_lexicon=False)["rows"][0]
         self.assertEqual((row["source"], row["flag"]), ("fst", "啻 dropped: the FST does not know this letter"))
+
+    def test_no_fallback_to_a_different_convention(self):
+        api = ui_server.Api(BUNDLE)
+        for backend in ("auto", "fst"):
+            row = api.transcribe("mfa/german_mfa", "Привет", backend=backend)["rows"][0]
+            self.assertEqual((row["phones"], row["source"]), (None, None), backend)
+            self.assertEqual(row["flag"], "No transcription: П р и в е т never appear in this dictionary")
 
 
 if __name__ == "__main__":

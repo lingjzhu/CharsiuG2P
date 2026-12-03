@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ.setdefault("AGENTG2P_OFFLINE", "1")  # tests never download
@@ -168,10 +169,60 @@ class G2PTest(unittest.TestCase):
             cat.resolve(dictionary="toy/deu", source="mfa-arpa")
 
     def test_backend_override(self):
-        g = G2P("abc", data_dir=self.root, backend="byt5")
-        self.assertEqual(g.backends, ["byt5-pooled", "fst"])
+        with mock.patch.object(byt5, "available", return_value=True):
+            g = G2P("abc", data_dir=self.root, backend="byt5")
+        self.assertEqual(g.backends, ["byt5-pooled"])                     # no fallback to the FST
+        self.assertEqual(G2P("abc", data_dir=self.root, backend="fst").backends, ["fst"])
+        self.assertEqual(G2P("abc", data_dir=self.root).backends, ["fst", "byt5-pooled"])
         with self.assertRaises(ValueError):
             G2P("abc", data_dir=self.root, backend="nope")
+        with mock.patch.object(byt5, "available", return_value=False):
+            with self.assertRaises(ImportError):                         # not the FST in its place
+                G2P("abc", data_dir=self.root, backend="byt5")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = cli_main(["-l", "abc", "--data-dir", str(self.root), "-b", "byt5", "ab"])
+            self.assertEqual(code, 2)
+            self.assertIn("agentg2p[neural]", err.getvalue())
+
+    def _with_fake_byt5(self, g):
+        """Run ``g`` with a ByT5 stand-in that gives ["B"] and records its input words."""
+        seen = []
+
+        def run(name, forms):
+            if name == "fst":
+                return [g._fst().decode(f) for f in forms]
+            seen.extend(forms)
+            return [["B"] for _ in forms]
+
+        patches = [mock.patch.object(g, "_usable", return_value=True),
+                   mock.patch.object(g, "_run_backend", side_effect=run)]
+        return seen, patches
+
+    def test_fallback_keeps_the_convention(self):
+        # The FST of toy/abcd knows a, b and c. The dictionary also has d (and A).
+        g = G2P(dictionary="toy/abcd", data_dir=self.root)
+        self.assertEqual(g.backends, ["fst", "byt5-pooled"])
+        seen, patches = self._with_fake_byt5(g)
+        with patches[0], patches[1]:
+            self.assertEqual(g.batch(["ab", "d", "D", "dé", "Привет", "123"]),
+                             [["x", "z"], ["B"], ["B"], None, None, None])
+            toks = [t for t in g("d Привет") if t.is_word]
+        self.assertEqual(seen, ["d", "d"])  # ByT5 gets only words with letters of the dictionary
+        self.assertEqual([(t.phones, t.source) for t in toks], [(["B"], "byt5"), (None, None)])
+
+    def test_no_fallback_download_for_a_different_script(self):
+        g = G2P(dictionary="toy/abcd", data_dir=self.root)
+        with mock.patch.object(g, "_usable", wraps=g._usable) as usable:
+            self.assertEqual(g.batch(["Привет"]), [None])
+        self.assertEqual([c.args for c in usable.call_args_list], [("fst",)])  # ByT5 not loaded
+
+    def test_selected_backend_has_no_fallback(self):
+        g = G2P(dictionary="toy/abcd", data_dir=self.root, backend="fst")
+        seen, patches = self._with_fake_byt5(g)
+        with patches[0], patches[1]:
+            self.assertEqual(g.batch(["ab", "d"]), [["x", "z"], None])
+        self.assertEqual(seen, [])
 
     def test_module_api_and_cli(self):
         self.assertIn("deu", agentg2p.languages(data_dir=self.root))

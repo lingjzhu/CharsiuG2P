@@ -124,6 +124,25 @@ class BundleTest(unittest.TestCase):
                 self.assertEqual(tok.source, "byt5")
                 self.assertTrue(tok.phones)
 
+    def test_fallback_keeps_the_convention(self):
+        # German MFA uses the FST. Its ByT5 fallback gave Russian phones for Cyrillic:
+        # "Привет" -> p rʲ ɪ vʲ e t̪ (rʲ, vʲ and t̪ are not German MFA phones).
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for backend in ("auto", "fst"):
+                g = agentg2p.G2P(dictionary="mfa/german_mfa", backend=backend, data_dir=BUNDLE)
+                self.assertEqual(g.batch(["Привет", "Schmetterlingsflügelchen"])[0], None, backend)
+                self.assertEqual(g.transcribe("Привет Haus"), "? haws", backend)
+            self.assertEqual(agentg2p.G2P("de", backend="fst", data_dir=BUNDLE).backends, ["fst"])
+            if byt5.available():
+                # 啻 is in the Old Chinese dictionary, but its FST does not know it: ByT5 transcribes it.
+                och = agentg2p.G2P(dictionary="wiktionary/och_hani_zhengzhang_broad", use_lexicon=False,
+                                   data_dir=BUNDLE)
+                res, src = [None, None], [None, None]
+                och._predict_into(["啻", "啻Ж"], res, src)
+                self.assertEqual(src, ["byt5", None])
+                self.assertTrue(res[0])
+
     def test_every_language_transcribes(self):
         texts = {"en": "hello world", "de": "Guten Morgen", "ja": "東京に行きたい", "zh": "我们去北京",
                  "ar": "مرحبا بالعالم", "th": "สวัสดีครับ", "vi": "Tôi là người Việt Nam", "ko": "안녕하세요"}
