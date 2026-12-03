@@ -4,6 +4,9 @@
 
 ## 0.1.2 (not released)
 
+- The package uses the `uv_build` build backend, not setuptools. The wheel and the sdist contain the same files as before. The version is in `pyproject.toml`, and `__version__` has the same value (a test makes sure of this).
+- For development, the repository uses uv and the lock file `uv.lock`. Refer to "Development" in the README. CI uses uv. CI now also tests Python 3.9 on Ubuntu, and the lowest dependency versions that `pyproject.toml` permits.
+- Fix: the `certifi` dependency had no lowest version. The lowest version on PyPI, 0.0.1, does not operate with Python 3. The dependency is now `certifi>=2017.4.17`.
 - Fix: if the FST gave no output for a word, ByT5 transcribed it, also a word in a different script. ByT5 then gave the phones of a different language under the name of the dictionary. For example, `Привет` in `mfa/german_mfa` gave `p rʲ ɪ vʲ e t̪`. This also occurred with `backend="fst"`, and agentg2p could download a ByT5 model (29 MB) for it. Now:
   - ByT5 transcribes a word for the FST only if all letters of the word are in the dictionary. A different word gets no transcription. The desktop window flags it: "No transcription: П р и в е т never appear in this dictionary".
   - If you give a backend (`fst`, `byt5` or a model name), only that backend transcribes. Without torch, `backend="byt5"` raises ImportError. Before, the FST transcribed in its place.

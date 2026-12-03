@@ -2,7 +2,7 @@
 
 The code and the data have separate releases:
 
-- **Code:** PyPI has the code as the `agentg2p` package. The version is `__version__` in `src/agentg2p/__init__.py`.
+- **Code:** PyPI has the code as the `agentg2p` package. The version is `version` in `pyproject.toml`, and `__version__` in `src/agentg2p/__init__.py` has the same value.
 - **Data:** A GitHub release contains the dictionaries and models. The current data release is [`data-2026.12.02.2`](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02.2). The first data release, `v0.1.0`, was also the first code release. The code downloads from the release in `DATA_RELEASE` in `src/agentg2p/remote.py`.
 
 ## One-time PyPI configuration (trusted publishing, no API token)
@@ -24,19 +24,18 @@ The code and the data have separate releases:
 
 ## Release a new code version
 
-1. **Version and notes:** Increase `__version__` in `src/agentg2p/__init__.py`. In `CHANGELOG.md`, move the "not released" notes to the new version, with the date of the release.
+1. **Version and notes:** Increase the version with `uv version --bump patch` (or `minor`). This command changes `version` in `pyproject.toml` and `uv.lock`. Then change `__version__` in `src/agentg2p/__init__.py` to the same value. A test (`tests/test_package.py`) makes sure that the two values are the same. In `CHANGELOG.md`, move the "not released" notes to the new version, with the date of the release.
 2. **First PyPI release only:** In `README.md`, change the install commands to these commands:
    ```bash
    pip install agentg2p
    pip install "agentg2p[neural]"     # with the ByT5 models (torch and transformers)
    ```
-   Keep `pip install git+https://github.com/extreme-coder/agentg2p-lib` as the command for the latest code from GitHub.
+   Also change the uv commands to `uv add agentg2p` and `uv tool install agentg2p`. Keep `pip install git+https://github.com/extreme-coder/agentg2p-lib` as the command for the latest code from GitHub.
 3. **Local checks:** Run these commands:
    ```bash
-   python -m pip install build twine
-   python -m build                      # dist/agentg2p-X.Y.Z.tar.gz and the .whl file
-   python -m twine check --strict dist/*
-   python -m unittest discover -s tests
+   uv build --clear                     # dist/agentg2p-X.Y.Z.tar.gz and the .whl file
+   uvx twine check --strict dist/*
+   uv run python -m unittest discover -s tests
    ```
    CI does the same checks on each push (the `package` job in `tests.yml`). CI also installs the wheel into a clean environment, and runs the tests from the unpacked sdist.
 4. **Push:** Commit the changes. Push the commit to `main`. Wait until CI passes.
@@ -44,7 +43,7 @@ The code and the data have separate releases:
    ```bash
    pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ agentg2p
    ```
-6. **Publish:** Make a GitHub release with the tag `vX.Y.Z`. The tag must be the same as `__version__`.
+6. **Publish:** Make a GitHub release with the tag `vX.Y.Z`. The tag must be the same as the package version (`uv version --short`).
    ```bash
    gh release create vX.Y.Z --title "agentg2p vX.Y.Z" --notes-file <notes> --latest=false
    ```
@@ -55,14 +54,14 @@ The code and the data have separate releases:
 
 After you upload a version to PyPI, you cannot replace it. You can only yank it. If a release has a problem, release `X.Y.(Z+1)`.
 
-Without trusted publishing, use a PyPI API token: `python -m build && python -m twine upload dist/*`.
+Without trusted publishing, use a PyPI API token: `uv build --clear && UV_PUBLISH_TOKEN=<token> uv publish`.
 
 ## Release new data
 
 1. Build the data folder in the AgentG2P research project. The data folder must contain `manifest.json`, `lexicons/`, `fst/` and `byt5/`.
 2. Select the tag `data-YYYY.MM.DD` (the date of the build, the same as `version` in the manifest). For a second data release on the same day, add `.2` (`.3` for a third), for example `data-2026.12.02.2`. A data tag must start with `data-`. Then it cannot be the same as a code tag `vX.Y.Z`, and `publish.yml` does not upload the package for it.
 3. Pack the data folder:
-   `python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD`
+   `uv run python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD`
 4. Upload the files to a draft release. When all files are on the release, publish it:
    ```bash
    gh release create data-YYYY.MM.DD --draft --latest --title "agentg2p data YYYY.MM.DD" --notes-file <notes>

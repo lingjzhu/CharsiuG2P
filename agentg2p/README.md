@@ -31,6 +31,19 @@ pip install "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-li
 
 Without the `neural` extra, the FST transcribes all words that are not in the dictionary.
 
+With [uv](https://docs.astral.sh/uv/), add agentg2p to your project with `uv add`:
+
+```bash
+uv add "agentg2p @ git+https://github.com/extreme-coder/agentg2p-lib"
+uv add "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-lib"   # with the ByT5 models
+```
+
+To use only the `agentg2p` command and the desktop window, install agentg2p as a uv tool:
+
+```bash
+uv tool install "agentg2p @ git+https://github.com/extreme-coder/agentg2p-lib"
+```
+
 ## Use
 
 ```python
@@ -135,10 +148,15 @@ The desktop window contains two fonts, [Archivo](https://github.com/Omnibus-Type
 
 ## Development
 
+The repository uses [uv](https://docs.astral.sh/uv/). The file `uv.lock` contains the versions of all dependencies for development and CI.
+
 ```bash
-pip install -e .
-python -m unittest discover -s tests
-AGENTG2P_TEST_BUNDLE=~/.cache/agentg2p python -m unittest discover -s tests   # with a full data folder
+uv sync                          # make .venv with agentg2p and its dependencies
+uv sync --extra neural           # also install torch and transformers
+uv run python -m unittest discover -s tests
+AGENTG2P_TEST_BUNDLE=~/.cache/agentg2p uv run python -m unittest discover -s tests   # with a full data folder
 ```
+
+If you change the dependencies in `pyproject.toml`, run `uv lock`, and commit `uv.lock` with the change. Without uv, `pip install -e .` also installs agentg2p for development.
 
 To release code (to PyPI) or data (to GitHub Releases), refer to [RELEASING.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/RELEASING.md). For the changes in each version, refer to [CHANGELOG.md](https://github.com/extreme-coder/agentg2p-lib/blob/main/CHANGELOG.md).
