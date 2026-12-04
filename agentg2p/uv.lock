@@ -18,7 +18,6 @@ dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pywebview" },
 ]
 
 [package.optional-dependencies]
@@ -32,17 +31,20 @@ neural = [
     { name = "transformers", version = "5.20.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.10.*'" },
     { name = "transformers", version = "5.25.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
+ui = [
+    { name = "pywebview" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2017.4.17" },
     { name = "numpy", specifier = ">=1.21" },
-    { name = "pywebview", specifier = ">=5" },
+    { name = "pywebview", marker = "extra == 'ui'", specifier = ">=5" },
     { name = "safetensors", marker = "extra == 'neural'" },
     { name = "torch", marker = "extra == 'neural'", specifier = ">=2.0" },
     { name = "transformers", marker = "extra == 'neural'", specifier = ">=4.40" },
 ]
-provides-extras = ["neural"]
+provides-extras = ["neural", "ui"]
 
 [[package]]
 name = "annotated-doc"

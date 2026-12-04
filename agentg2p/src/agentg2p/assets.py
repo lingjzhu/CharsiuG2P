@@ -101,8 +101,11 @@ class DictionaryInfo:
 class Catalog:
     def __init__(self, data_dir: Path):
         self.data_dir = Path(data_dir)
-        with open(self.data_dir / "manifest.json", encoding="utf-8") as f:
-            self.manifest = json.load(f)
+        raw = (self.data_dir / "manifest.json").read_bytes()
+        self.manifest = json.loads(raw.decode("utf-8"))
+        # True if this is the manifest of the code's data release (remote.MANIFEST_SHA256).
+        # agentg2p downloads archives only with this manifest (or with AGENTG2P_DATA_URL).
+        self.pinned = remote.pinned(raw)
         known = set(DictionaryInfo.__dataclass_fields__)
         self.dictionaries: List[DictionaryInfo] = [
             DictionaryInfo(**{k: v for k, v in d.items() if k in known})
@@ -129,7 +132,7 @@ class Catalog:
         if not d.asset:
             raise DataNotFound(f"{d.id}: files missing from {self.data_dir} and no download is listed")
         try:
-            remote.fetch_asset(d.asset, self.data_dir, self.manifest)
+            remote.fetch_asset(d.asset, self.data_dir, self.manifest, pinned_manifest=self.pinned)
         except remote.DownloadError as e:
             raise DataNotFound(f"{d.id}: {e}") from e
 
@@ -141,7 +144,7 @@ class Catalog:
         if not asset or remote.offline():
             return False
         try:
-            remote.fetch_asset(asset, self.data_dir, self.manifest)
+            remote.fetch_asset(asset, self.data_dir, self.manifest, pinned_manifest=self.pinned)
         except remote.DownloadError as e:
             warnings.warn(f"could not download ByT5 model {name}: {e}")
             return False

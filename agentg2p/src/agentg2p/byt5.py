@@ -61,7 +61,9 @@ class ByT5Model:
             pass
         self.torch = torch
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-        self.model = T5ForConditionalGeneration.from_pretrained(str(model_dir)).to(self.device).eval()
+        # Only model.safetensors: never a pickled pytorch_model.bin, which can run code when it loads.
+        self.model = T5ForConditionalGeneration.from_pretrained(
+            str(model_dir), use_safetensors=True).to(self.device).eval()
         self.beams = beams
         self.batch_size = batch_size
 

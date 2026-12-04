@@ -1,9 +1,28 @@
 # Changelog
 
-`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.02.2`).
+`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.04`).
 
 ## 0.1.2 (not released)
 
+- Security fix: the FST files kept their symbol tables as numpy object arrays, and agentg2p loaded them with `allow_pickle=True`. Thus a changed FST file could run code when agentg2p loaded it. This applies to all 717 FSTs of the data releases up to `data-2026.12.02.2`. Now:
+  - The symbol tables are UTF-8 JSON text in `uint8` arrays (`isyms_json`, `osyms_json`). `FSTModel.load` uses `allow_pickle=False`.
+  - A file in the old format causes `OldFormatError` (from `G2P`: `DataNotFound`). agentg2p does not unpickle the file.
+  - New data release `data-2026.12.04`. It contains the 717 FSTs in the new format. For 716 FSTs, all arrays and symbols are the same as before. The lexicons and the 4 ByT5 archives are the same as in `data-2026.12.02.2`.
+  - Fix: `mfa/tamil_cv` is the one different FST. On 2026-11-19, a second training run escaped the reserved characters of its 2 entries with `_`. But the build did not convert the new model, because the downloaded file kept an older time stamp. Thus the data releases up to `data-2026.12.02.2` contained the model from before the second run. Now the release contains the new model. On all 135,739 words of the dictionary, the two models give the same output.
+  - agentg2p 0.1.1 and older cannot read the new FST files.
+- Security fix: agentg2p checked each archive against the SHA-256 in `manifest.json`, but it did not check the manifest. Also, the manifest selected the repository and the release of the downloads (`release.repo`, `release.tag`). Thus a changed manifest on GitHub or in the data folder could change all data. Now:
+  - The code contains the SHA-256 of the manifest of its data release (`remote.MANIFEST_SHA256`). agentg2p checks the manifest when it downloads it, and when it opens a data folder.
+  - agentg2p downloads archives only with this manifest, and only from `DATA_RELEASE`. The manifest does not select the URL.
+  - If the manifest in the data folder has the tag of the release but a different SHA-256, agentg2p downloads the manifest again and removes the installed files. It downloads them again when it uses them.
+  - If agentg2p cannot download the manifest of a new release, it uses the installed files, but it does not download more files with the old manifest.
+  - If you set `AGENTG2P_DATA_URL`, you select the source of the data. Then agentg2p does not compare the manifest with the hash in the code.
+  - `tools/make_release.py` shows the SHA-256 of the manifest. CI and `publish.yml` compare `MANIFEST_SHA256` with the release on GitHub (`tools/check_data_release.py`).
+- Security fix: ByT5 loads only `model.safetensors` (`use_safetensors=True`). Before, transformers could also load a `pytorch_model.bin` file, which uses pickle.
+- Security fix: the README and the server said that only the window can use the server of `agentg2p ui`. But the server wrote its token into the page, and each local program could read the page. Then the program could use the API, for example to change the preferences. Now:
+  - The server does not send the token. `agentg2p ui` gives it to the window in the URL fragment (`#k=...`). A browser does not send the fragment to a server.
+  - With `--browser`, agentg2p shows the address with the token. On Linux and Windows, the browser opens a redirect file that only you can read. Thus the token is not in the arguments of the browser, which other users can see.
+  - Web pages and the programs of other users cannot use the server. A program that runs as you can use it, but such a program can also read and change your files. The README now tells this.
+- pywebview is now in the optional `ui` extra: `pip install "agentg2p[ui]"`. Without it, `agentg2p ui` opens the interface in the browser. Thus a computer without a desktop does not install pywebview, pyobjc (macOS) or pythonnet (Windows). CI tests without pywebview, and with the `ui` extra on macOS.
 - The package uses the `uv_build` build backend, not setuptools. The wheel and the sdist contain the same files as before. The version is in `pyproject.toml`, and `__version__` has the same value (a test makes sure of this).
 - For development, the repository uses uv and the lock file `uv.lock`. Refer to "Development" in the README. CI uses uv. CI now also tests Python 3.9 on Ubuntu, and the lowest dependency versions that `pyproject.toml` permits.
 - Fix: the `certifi` dependency had no lowest version. The lowest version on PyPI, 0.0.1, does not operate with Python 3. The dependency is now `certifi>=2017.4.17`.
@@ -29,7 +48,7 @@
   - Each word shows its source (dictionary, FST or ByT5). The window flags letters that a model does not use. It also flags numbers, because agentg2p does not transcribe numbers.
   - `agentg2p ui --browser` opens the window in a browser.
 
-  pywebview is a new dependency. On Linux, pywebview also uses GTK or Qt. If GTK and Qt are not installed, `agentg2p ui` opens the browser.
+  The native window uses pywebview, in the `ui` extra (refer to the entry above). On Linux, pywebview also uses GTK or Qt. If pywebview, or GTK and Qt, are not installed, `agentg2p ui` opens the browser.
 - PyPI package:
   - SPDX license metadata (`MIT`). `LICENSE` and `DATA_LICENSE.md` are the license files.
   - One source for the version number.

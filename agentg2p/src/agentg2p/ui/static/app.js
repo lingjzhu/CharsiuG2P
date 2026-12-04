@@ -4,7 +4,9 @@
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const TOKEN = $('meta[name="agentg2p-token"]').content;
+const TOKEN = readToken();
+const NO_TOKEN = "This page does not have the key of the agentg2p server. To open the window, run agentg2p ui. "
+  + "For a browser, open the link that agentg2p ui --browser shows.";
 const NUM = new Intl.NumberFormat("en");
 const VIEWS = ["transcribe", "list", "compare", "dictionaries"];
 const LIST_CHUNK = 2000;
@@ -41,7 +43,21 @@ function icon(id, cls) {
   return svg;
 }
 
+/* The server gives its token (a random key) only in the URL fragment of the window
+   ("#k=..."), which the browser does not send to a server. Keep the token for this tab
+   (reloads), and remove it from the address bar. */
+function readToken() {
+  const KEY = "agentg2p-token";
+  const m = /^#k=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (m) {
+    sessionStorage.setItem(KEY, m[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  return sessionStorage.getItem(KEY) || "";
+}
+
 async function api(name, args = {}) {
+  if (!TOKEN) throw new Error(NO_TOKEN);
   let r;
   try {
     r = await fetch(`/api/${name}`, {
@@ -52,6 +68,7 @@ async function api(name, args = {}) {
   } catch {
     throw new Error("The agentg2p process has stopped. Close this window and run agentg2p ui again.");
   }
+  if (r.status === 403) throw new Error(NO_TOKEN);
   const data = await r.json().catch(() => ({ error: `Unexpected reply from agentg2p (${r.status}).` }));
   if (!r.ok || data.error) {
     const err = new Error(data.error || `Unexpected reply from agentg2p (${r.status}).`);

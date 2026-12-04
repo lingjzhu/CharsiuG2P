@@ -19,8 +19,14 @@ Thus ties and near-ties have the same result as in OpenFst. Because the module
 uses only numpy, it also operates on macOS and Windows.
 
 ``FSTModel.save`` changes a model one time into a compact .npz file, which loads quickly.
+The .npz file contains only numeric arrays. The symbol tables are JSON text in
+UTF-8 bytes (``isyms_json``, ``osyms_json``). Thus ``FSTModel.load`` reads the file
+with ``allow_pickle=False``, and a file cannot run code when it loads. agentg2p 0.1.1
+and older, and the data releases up to ``data-2026.12.02.2``, kept the symbol tables
+as pickled object arrays. ``load`` does not read that format.
 """
 
+import json
 import struct
 from collections import deque
 from pathlib import Path
@@ -49,6 +55,25 @@ def _compact(a: np.ndarray) -> np.ndarray:
         if a.size == 0 or (int(a.min()) >= np.iinfo(dt).min and int(a.max()) <= np.iinfo(dt).max):
             return a.astype(dt)
     return a.astype(np.int64)
+
+
+class OldFormatError(ValueError):
+    """The .npz file has the old format, with pickled symbol tables. agentg2p does not read it."""
+
+
+def _symbols_to_bytes(symbols: Sequence[str]) -> np.ndarray:
+    """Return the symbols as JSON text in a uint8 array. Each string comes back exactly the same."""
+    text = json.dumps(list(symbols), ensure_ascii=False)
+    return np.frombuffer(text.encode("utf-8", "surrogatepass"), dtype=np.uint8)
+
+
+def _symbols_from_bytes(a: np.ndarray, where: str) -> List[str]:
+    if a.dtype != np.uint8 or a.ndim != 1:
+        raise ValueError(f"{where}: the symbol table is not a uint8 array")
+    symbols = json.loads(a.tobytes().decode("utf-8", "surrogatepass"))
+    if not isinstance(symbols, list) or not all(isinstance(s, str) for s in symbols):
+        raise ValueError(f"{where}: the symbol table is not a list of strings")
+    return symbols
 
 
 def _f32(x: float) -> float:
@@ -178,22 +203,38 @@ class FSTModel:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp.npz")
         # Compressed, smallest integer widths: about 30% of the OpenFst file, loads in ~0.1 s.
+        # Only numeric arrays: the symbol tables are UTF-8 JSON, not object arrays (pickle).
         np.savez_compressed(
             tmp, start=np.int64(self.start), final=self.final, state_ptr=_compact(self.state_ptr),
             n_eps=_compact(self.n_eps), ilabel=_compact(self.ilabel), olabel=_compact(self.olabel),
             weight=self.weight, nextstate=_compact(self.nextstate),
-            isyms=np.array(self.isyms, dtype=object), osyms=np.array(self.osyms, dtype=object))
+            isyms_json=_symbols_to_bytes(self.isyms), osyms_json=_symbols_to_bytes(self.osyms))
         tmp.replace(path)
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "FSTModel":
-        """Load an .npz file from ``save``, or a raw OpenFst model.fst."""
+        """Load an .npz file from ``save``, or a raw OpenFst model.fst.
+
+        The .npz file loads without pickle. A file in the old format (pickled
+        symbol tables) causes OldFormatError. agentg2p does not unpickle it.
+        """
         path = Path(path)
         if path.suffix != ".npz":
             return cls.from_openfst(path)
-        with np.load(path, allow_pickle=True) as z:
+        with np.load(path, allow_pickle=False) as z:
+            if "isyms_json" not in z.files or "osyms_json" not in z.files:
+                if "isyms" in z.files:
+                    raise OldFormatError(
+                        f"{path}: this FST file has the old format (agentg2p 0.1.1 and older, data "
+                        "releases up to data-2026.12.02.2). The old format loads only with pickle, which "
+                        "can run code. Thus agentg2p does not read it. For a data folder from a data "
+                        "release, connect to the internet and use agentg2p again: it then downloads the "
+                        "new files. For a data folder that you built, build it again.")
+                raise ValueError(f"{path}: not an agentg2p FST file (no symbol tables)")
             return cls(int(z["start"]), z["final"], z["state_ptr"], z["n_eps"], z["ilabel"],
-                       z["olabel"], z["weight"], z["nextstate"], z["isyms"].tolist(), z["osyms"].tolist())
+                       z["olabel"], z["weight"], z["nextstate"],
+                       _symbols_from_bytes(z["isyms_json"], str(path)),
+                       _symbols_from_bytes(z["osyms_json"], str(path)))
 
     # ---- decoding -----------------------------------------------------------
 

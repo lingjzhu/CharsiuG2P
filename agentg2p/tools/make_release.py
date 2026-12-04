@@ -14,6 +14,8 @@ The tar files are deterministic (sorted, with zero mtimes and owners).
 
 Usage: python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD
 Then:  upload <release dir>/* to the GitHub release, in batches. Refer to RELEASING.md.
+The tool prints the SHA-256 of manifest.json. Put it in MANIFEST_SHA256 in
+src/agentg2p/remote.py, with the tag in DATA_RELEASE.
 """
 
 import argparse
@@ -82,6 +84,8 @@ def main():
     total = sum(a["size"] for a in assets.values())
     print(f"{len(assets)} assets + manifest.json, {total / 1e9:.2f} GB, largest "
           f"{max(a['size'] for a in assets.values()) / 1e6:.1f} MB")
+    digest = hashlib.sha256((out / "manifest.json").read_bytes()).hexdigest()
+    print(f"In src/agentg2p/remote.py, set:\n    DATA_RELEASE = \"{args.tag}\"\n    MANIFEST_SHA256 = \"{digest}\"")
 
 
 if __name__ == "__main__":

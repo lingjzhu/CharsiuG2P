@@ -2,9 +2,14 @@
 """The local server of the agentg2p window: static files and a small JSON API.
 
 The server listens on 127.0.0.1 only. Each /api call must contain the token
-that the server writes into index.html for this run. Each call must also have
-a Host header with the address of this server. Thus other local programs, and
-web pages in a browser, cannot control the server.
+(a random key) of this run, and a Host header with the address of this server.
+The server does not send the token. The launcher gives it to the window in
+the URL fragment (``token_url``: "#k=..."). A browser does not send the
+fragment to a server. The page keeps the token in sessionStorage.
+
+These checks stop web pages in a browser, and the programs of other users on
+the same computer. They do not stop a program that runs as you. Such a
+program can also read and change your files, for example the preferences.
 """
 
 import json
@@ -305,11 +310,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         path = self.path.split("?", 1)[0].split("#", 1)[0]
         if path in ("/", "/index.html"):
-            html = (STATIC / "index.html").read_text(encoding="utf-8").replace(
-                "{{TOKEN}}", self.server.token)
+            # The page does not contain the token. Any local program can read this page.
             csp = ("default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; "
                    "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'")
-            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8",
+            return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8",
                               {"Content-Security-Policy": csp})
         target = (STATIC / path.lstrip("/")).resolve()
         if STATIC.resolve() not in target.parents or not target.is_file():
@@ -353,3 +357,8 @@ class UIServer(ThreadingHTTPServer):
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.server_address[1]}/"
+
+    @property
+    def token_url(self) -> str:
+        """The URL of the window, with the token in the fragment. Give it only to the window."""
+        return f"{self.url}#k={self.token}"

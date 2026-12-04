@@ -1,14 +1,20 @@
 # -*- coding: utf-8 -*-
 """The desktop window's server (agentg2p ui): API results on the toy bundle, request checks, CLI."""
 
+import contextlib
+import io
 import json
 import os
+import re
+import stat
 import sys
 import tempfile
+import types
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ.setdefault("AGENTG2P_OFFLINE", "1")  # tests never download
@@ -147,10 +153,27 @@ class ServerTest(ToyBundle):
                             {"Content-Type": "application/json",
                              "X-Agentg2p-Token": self.server.token if token is None else token})
 
-    def test_index_carries_the_token(self):
+    def test_index_does_not_carry_the_token(self):
         status, body = self.request("/")
         self.assertEqual(status, 200)
-        self.assertIn(self.server.token.encode(), body)
+        self.assertNotIn(self.server.token.encode(), body)
+        self.assertNotIn(b"agentg2p-token", body)
+        self.assertEqual(self.server.token_url, f"{self.server.url}#k={self.server.token}")
+
+    def test_a_local_program_cannot_use_the_api(self):
+        # The report of 2026-12-03: a program read the token from GET / and then wrote the preferences.
+        old = ui_server.PREFS_PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            ui_server.PREFS_PATH = Path(tmp) / "ui.json"
+            try:
+                page = self.request("/")[1].decode("utf-8")
+                # Every string in the page that has the form of a token (token_urlsafe(24): 32 characters).
+                guesses = set(re.findall(r"[A-Za-z0-9_-]{32}", page)) | {"", "{{TOKEN}}"}
+                for guess in guesses:
+                    self.assertEqual(self.call("save_prefs", {"prefs": {"pwned": True}}, token=guess)[0], 403)
+                self.assertFalse(ui_server.PREFS_PATH.exists())
+            finally:
+                ui_server.PREFS_PATH = old
 
     def test_api_needs_the_token(self):
         self.assertEqual(self.call("info", {}, token="wrong")[0], 403)
@@ -170,6 +193,63 @@ class ServerTest(ToyBundle):
         self.assertEqual(self.request("/fonts/charis-sil-ipa.woff2")[0], 200)
         self.assertEqual(self.request("/../server.py")[0], 404)
         self.assertEqual(self.request("/%2e%2e/server.py")[0], 404)
+
+
+class LauncherTest(unittest.TestCase):
+    """agentg2p ui: the token goes only to the window, and the window needs no pywebview."""
+
+    def fake_server(self):
+        return types.SimpleNamespace(token_url="http://127.0.0.1:1/#k=SECRET", api=types.SimpleNamespace(window=None),
+                                     shutdown=lambda: None)
+
+    def test_redirect_file_is_private(self):
+        import agentg2p.ui as ui
+        page = ui._redirect_file("http://127.0.0.1:1/#k=SECRET&<x>")
+        try:
+            text = page.read_text(encoding="utf-8")
+            self.assertIn('url=http://127.0.0.1:1/#k=SECRET&amp;&lt;x&gt;"', text)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(page.stat().st_mode), 0o600)
+                self.assertEqual(stat.S_IMODE(page.parent.stat().st_mode), 0o700)
+        finally:
+            page.unlink()
+            page.parent.rmdir()
+
+    def test_browser_gets_no_token_in_its_arguments(self):
+        import agentg2p.ui as ui
+        for platform, direct in (("linux", False), ("win32", False), ("darwin", True)):
+            with mock.patch.object(ui.sys, "platform", platform), mock.patch.object(ui.webbrowser, "open") as op:
+                page = ui._open_browser("http://127.0.0.1:1/#k=SECRET")
+            opened = op.call_args[0][0]
+            if direct:
+                self.assertIsNone(page)
+                self.assertEqual(opened, "http://127.0.0.1:1/#k=SECRET")
+            else:
+                self.assertNotIn("SECRET", opened)
+                self.assertEqual(opened, page.as_uri())
+                page.unlink()
+                page.parent.rmdir()
+
+    def test_window_gets_the_token_url(self):
+        import agentg2p.ui as ui
+        opened = []
+        webview = types.SimpleNamespace(create_window=lambda title, url, **kw: opened.append(url) or "window",
+                                        start=lambda: None)
+        server = self.fake_server()
+        with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(ui, "start_server", lambda *a: server):
+            self.assertEqual(ui.main([]), 0)
+        self.assertEqual(opened, [server.token_url])
+
+    def test_without_pywebview_the_browser_opens(self):
+        import agentg2p.ui as ui
+        calls, err = [], io.StringIO()
+        with mock.patch.dict(sys.modules, {"webview": None}), \
+                mock.patch.object(ui, "start_server", lambda *a: self.fake_server()), \
+                mock.patch.object(ui, "_browser", lambda server, open_it: calls.append(open_it) or 0), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(ui.main([]), 0)
+        self.assertEqual(calls, [True])
+        self.assertIn("pip install 'agentg2p[ui]'", err.getvalue())
 
 
 class CliTest(unittest.TestCase):

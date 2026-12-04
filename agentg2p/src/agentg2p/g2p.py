@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Union
 
 from . import byt5 as byt5_mod
-from .assets import Catalog, DictionaryInfo, get_catalog
-from .fst import FSTModel
+from .assets import Catalog, DataNotFound, DictionaryInfo, get_catalog
+from .fst import FSTModel, OldFormatError
 from .lexicon import Lexicon, nfc
 from .text import Segmenter, Token
 
@@ -32,7 +32,10 @@ _lock = threading.Lock()
 
 @lru_cache(maxsize=32)
 def _load_fst(path: str) -> FSTModel:
-    return FSTModel.load(path)
+    try:
+        return FSTModel.load(path)
+    except OldFormatError as e:
+        raise DataNotFound(str(e)) from e
 
 
 @lru_cache(maxsize=64)

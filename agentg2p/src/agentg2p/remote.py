@@ -8,6 +8,11 @@ SHA-256 of each archive. agentg2p downloads an archive only when it first uses
 the data in it. Then it checks the archive and unpacks it into the data folder
 (default ``~/.cache/agentg2p``).
 
+The code contains the SHA-256 of the manifest of DATA_RELEASE (MANIFEST_SHA256).
+agentg2p checks the manifest against this value when it downloads the manifest,
+and when it opens a data folder. It downloads archives only with this manifest.
+Thus a change to the release files on GitHub cannot change the data.
+
 A data folder from an older data release changes to DATA_RELEASE when
 agentg2p opens it (refer to ``update_data``).
 
@@ -15,6 +20,8 @@ Environment variables:
 - AGENTG2P_DATA: the data folder.
 - AGENTG2P_OFFLINE=1: no downloads.
 - AGENTG2P_DATA_URL: the base URL of the release files (default: the GitHub release).
+  If you set it, you select the source of the data. Then agentg2p does not compare
+  the manifest with MANIFEST_SHA256, but it still checks each archive against the manifest.
 """
 
 import hashlib
@@ -32,7 +39,11 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, Iterable, List, Optional, Union
 
 REPO = "extreme-coder/agentg2p-lib"
-DATA_RELEASE = "data-2026.12.02.2"
+DATA_RELEASE = "data-2026.12.04"
+# The SHA-256 of manifest.json in DATA_RELEASE. The manifest gives the SHA-256 of each
+# archive, so this value fixes all data of the release. Change it together with
+# DATA_RELEASE (refer to RELEASING.md). tools/check_data_release.py compares it with GitHub.
+MANIFEST_SHA256 = "1e9a3ed74779382f4945abba8ccf813f199df3ea99ebdc84aba4174f4d6b49c2"
 USER_AGENT = "agentg2p-downloader"
 _CHECKED = set()  # data folders that update_data examined in this process
 
@@ -45,21 +56,27 @@ def offline() -> bool:
     return os.environ.get("AGENTG2P_OFFLINE", "").strip() not in ("", "0", "false", "no")
 
 
+def custom_url() -> Optional[str]:
+    """Return AGENTG2P_DATA_URL, or None if it is not set."""
+    return os.environ.get("AGENTG2P_DATA_URL") or None
+
+
 def base_url() -> str:
-    return os.environ.get("AGENTG2P_DATA_URL") or \
-        f"https://github.com/{REPO}/releases/download/{DATA_RELEASE}"
+    """Return the base URL of the archives: AGENTG2P_DATA_URL, or the GitHub release DATA_RELEASE.
 
-
-def release_url(manifest: dict) -> str:
-    """Return the base URL of the release that ``manifest`` comes from.
-
-    Thus the archives always agree with the SHA-256 values of the manifest,
-    also in a data folder from an older data release.
+    The manifest does not select the URL. agentg2p downloads only with the
+    manifest of DATA_RELEASE (refer to ``pinned``), so its archives are in this release.
     """
-    tag = manifest.get("release", {}).get("tag")
-    if os.environ.get("AGENTG2P_DATA_URL") or not tag:
-        return base_url()
-    return f"https://github.com/{manifest['release'].get('repo', REPO)}/releases/download/{tag}"
+    return custom_url() or f"https://github.com/{REPO}/releases/download/{DATA_RELEASE}"
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def pinned(manifest_bytes: bytes) -> bool:
+    """Return True if these bytes are the manifest of DATA_RELEASE (their SHA-256 is MANIFEST_SHA256)."""
+    return _sha256_bytes(manifest_bytes) == MANIFEST_SHA256
 
 
 def default_data_dir() -> Path:
@@ -93,11 +110,10 @@ def _urlopen(req):
         return urllib.request.urlopen(req, timeout=60, context=context)
 
 
-def _fetch(name: str, dest: Path, quiet: bool = False, size: Optional[int] = None,
-           base: Optional[str] = None) -> None:
+def _fetch(name: str, dest: Path, quiet: bool = False, size: Optional[int] = None) -> None:
     if offline():
         raise DownloadError(f"{name} is not downloaded and AGENTG2P_OFFLINE is set")
-    url = f"{(base or base_url()).rstrip('/')}/{name}"
+    url = f"{base_url().rstrip('/')}/{name}"
     what = f" ({size / 1e6:.1f} MB)" if size else ""
     _log(f"downloading {name}{what}", quiet)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -113,15 +129,29 @@ def _fetch(name: str, dest: Path, quiet: bool = False, size: Optional[int] = Non
 
 
 def fetch_manifest(data_dir: Optional[Union[str, Path]] = None, quiet: bool = False) -> Path:
-    """Download manifest.json into the data folder. It replaces an older manifest."""
+    """Download manifest.json into the data folder, and check it. It replaces an older manifest.
+
+    Without AGENTG2P_DATA_URL, the SHA-256 of the manifest must be MANIFEST_SHA256.
+    If the check fails, the data folder does not change.
+    """
     data_dir = Path(data_dir) if data_dir else default_data_dir()
     path = data_dir / "manifest.json"
-    _fetch("manifest.json", path, quiet)
+    tmp = data_dir / "manifest.json.download"
+    _fetch("manifest.json", tmp, quiet)
     try:
-        json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as e:
-        path.unlink()
-        raise DownloadError(f"downloaded manifest.json is not valid JSON: {e}") from e
+        raw = tmp.read_bytes()
+        if not custom_url() and not pinned(raw):
+            raise DownloadError(
+                f"manifest.json of data release {DATA_RELEASE} has the SHA-256 {_sha256_bytes(raw)}, "
+                f"but this version of agentg2p expects {MANIFEST_SHA256}. The release changed after "
+                "publication, so agentg2p does not use it.")
+        try:
+            json.loads(raw.decode("utf-8"))
+        except ValueError as e:
+            raise DownloadError(f"downloaded manifest.json is not valid JSON: {e}") from e
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -154,15 +184,29 @@ def _safe_extract(archive: Path, data_dir: Path) -> List[str]:
     return written
 
 
-def fetch_asset(name: str, data_dir: Union[str, Path], manifest: dict, quiet: bool = False) -> None:
-    """Download one release archive, check its SHA-256 and unpack it."""
+def fetch_asset(name: str, data_dir: Union[str, Path], manifest: dict, quiet: bool = False, *,
+                pinned_manifest: bool = False) -> None:
+    """Download one release archive, check its SHA-256 and unpack it.
+
+    ``manifest`` must be the manifest of DATA_RELEASE: give ``pinned_manifest=True``
+    if ``pinned`` is True for its bytes (``Catalog.pinned``). Without
+    AGENTG2P_DATA_URL, agentg2p does not download with a different manifest,
+    because that manifest can be old or changed.
+    """
     data_dir = Path(data_dir)
+    if offline():
+        raise DownloadError(f"{name} is not downloaded and AGENTG2P_OFFLINE is set")
+    if not (pinned_manifest or custom_url()):
+        raise DownloadError(
+            f"{name}: the manifest in {data_dir} is not the manifest of data release {DATA_RELEASE}, "
+            "so agentg2p does not download with it. Connect to the internet and use agentg2p "
+            "again: agentg2p then changes the manifest.")
     info = manifest.get("release", {}).get("assets", {}).get(name)
     if info is None:
         raise DownloadError(f"{name} is not part of this data release")
     with tempfile.TemporaryDirectory(dir=data_dir) as tmp:
         archive = Path(tmp) / name
-        _fetch(name, archive, quiet, info.get("size"), release_url(manifest))
+        _fetch(name, archive, quiet, info.get("size"))
         digest = _sha256(archive)
         if digest != info["sha256"]:
             raise DownloadError(f"{name}: SHA-256 mismatch (got {digest}, expected {info['sha256']})")
@@ -182,14 +226,19 @@ def _asset_files(manifest: dict) -> Dict[str, List[str]]:
 
 
 def update_data(data_dir: Union[str, Path], quiet: bool = False) -> bool:
-    """Change a data folder from an older data release to DATA_RELEASE.
+    """Change the manifest of a data folder to the manifest of DATA_RELEASE.
 
-    agentg2p calls this function when it opens a data folder. If the manifest
-    comes from a different release, agentg2p downloads the new manifest. Then
-    it removes the files of each archive that changed. agentg2p downloads these
-    archives again when it uses them. A data folder without a release (a local
-    build) does not change. If the download fails, agentg2p continues to use
-    the old release. Return True if the manifest changed.
+    agentg2p calls this function when it opens a data folder, one time in each
+    process. A data folder without a release (a local build) does not change.
+    - A manifest from a different release: agentg2p downloads the manifest of
+      DATA_RELEASE. Then it removes the files of each archive that changed.
+    - A manifest with the tag DATA_RELEASE, but with a different SHA-256: the
+      manifest changed after the download, so it cannot show which files are
+      correct. agentg2p downloads the manifest again, and removes the files of
+      all archives.
+    agentg2p downloads the removed archives again when it uses them. If the
+    download fails, agentg2p continues to use the installed files. Return True if
+    the manifest changed.
     """
     data_dir = Path(data_dir)
     key = str(data_dir.resolve())
@@ -198,23 +247,34 @@ def update_data(data_dir: Union[str, Path], quiet: bool = False) -> bool:
     _CHECKED.add(key)
     path = data_dir / "manifest.json"
     try:
-        old = json.loads(path.read_text(encoding="utf-8"))
+        raw = path.read_bytes()
+        old = json.loads(raw.decode("utf-8"))
     except (OSError, ValueError):
         return False
     tag = old.get("release", {}).get("tag")
-    if not tag or tag == DATA_RELEASE:
+    if not tag:
+        return False
+    # With AGENTG2P_DATA_URL, you selected the source of the data, so only the tag counts.
+    changed_here = tag == DATA_RELEASE and not custom_url() and not pinned(raw)
+    if tag == DATA_RELEASE and not changed_here:
         return False
     try:
         with tempfile.TemporaryDirectory(dir=data_dir) as tmp:
             new_path = fetch_manifest(tmp, quiet=True)
             new = json.loads(new_path.read_text(encoding="utf-8"))
             new_tag = new.get("release", {}).get("tag")
-            if new_tag == tag:
+            if new_tag == tag and not changed_here:
                 return False
+            old_assets = old.get("release", {}).get("assets", {})
             new_assets = new.get("release", {}).get("assets", {})
-            changed = [name for name, info in old.get("release", {}).get("assets", {}).items()
-                       if new_assets.get(name, {}).get("sha256") != info.get("sha256")]
             files = _asset_files(old)
+            if changed_here:
+                changed = sorted(set(old_assets) | set(new_assets))
+                for name, rels in _asset_files(new).items():
+                    files.setdefault(name, []).extend(rels)
+            else:
+                changed = [name for name, info in old_assets.items()
+                           if new_assets.get(name, {}).get("sha256") != info.get("sha256")]
             root = data_dir.resolve()
             # Remove the old files first. If agentg2p stops before the manifest
             # changes, the old manifest is still correct.
@@ -226,10 +286,15 @@ def update_data(data_dir: Union[str, Path], quiet: bool = False) -> bool:
             new_path.replace(path)
     except (DownloadError, OSError) as e:
         warnings.warn(f"agentg2p: could not update the data from release {tag} to "
-                      f"{DATA_RELEASE}, so it continues to use {tag}: {e}")
+                      f"{DATA_RELEASE}, so it continues to use the installed files of {tag}: {e}")
         return False
-    _log(f"data updated from release {tag} to {new_tag}; {len(changed)} changed archives "
-         "download again when agentg2p uses them", quiet)
+    if changed_here:
+        warnings.warn(f"agentg2p: the manifest of data release {tag} in {data_dir} had changed. "
+                      "agentg2p downloaded it again and removed the installed files. agentg2p "
+                      "downloads them again when it uses them.")
+    else:
+        _log(f"data updated from release {tag} to {new_tag}; {len(changed)} changed archives "
+             "download again when agentg2p uses them", quiet)
     return True
 
 
@@ -262,11 +327,12 @@ def download(*langs: str, dictionaries: Iterable[str] = (), all_dictionaries: bo
     models = set()
     for d in chosen:
         if not catalog.installed(d):
-            fetch_asset(d.asset, data_dir, catalog.manifest, quiet)
+            fetch_asset(d.asset, data_dir, catalog.manifest, quiet, pinned_manifest=catalog.pinned)
         if neural and d.backend in catalog.models:
             models.add(d.backend)
     for name in sorted(models if not all_dictionaries else (catalog.models if neural else ())):
         if not catalog.model_installed(name):
-            fetch_asset(catalog.models[name]["asset"], data_dir, catalog.manifest, quiet)
+            fetch_asset(catalog.models[name]["asset"], data_dir, catalog.manifest, quiet,
+                        pinned_manifest=catalog.pinned)
     _log(f"data ready in {data_dir}", quiet)
     return data_dir

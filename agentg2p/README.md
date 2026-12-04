@@ -21,7 +21,7 @@ For each word, agentg2p does these steps:
 pip install git+https://github.com/extreme-coder/agentg2p-lib
 ```
 
-This installs dictionary lookup, the FST models and the desktop window. It does not install torch.
+This installs dictionary lookup and the FST models. It does not install torch or the desktop window.
 
 For the ByT5 models, install the `neural` extra. The extra adds torch and transformers. For some languages, for example Korean, ByT5 is more accurate than the FST.
 
@@ -30,6 +30,14 @@ pip install "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-li
 ```
 
 Without the `neural` extra, the FST transcribes all words that are not in the dictionary.
+
+For the desktop window, install the `ui` extra. The extra adds pywebview. Without the `ui` extra, `agentg2p ui` opens the same interface in your browser.
+
+```bash
+pip install "agentg2p[ui] @ git+https://github.com/extreme-coder/agentg2p-lib"
+```
+
+To install the two extras, use `agentg2p[neural,ui]`.
 
 With [uv](https://docs.astral.sh/uv/), add agentg2p to your project with `uv add`:
 
@@ -41,7 +49,7 @@ uv add "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-lib"   
 To use only the `agentg2p` command and the desktop window, install agentg2p as a uv tool:
 
 ```bash
-uv tool install "agentg2p @ git+https://github.com/extreme-coder/agentg2p-lib"
+uv tool install "agentg2p[ui] @ git+https://github.com/extreme-coder/agentg2p-lib"
 ```
 
 ## Use
@@ -88,16 +96,26 @@ The window gives all functions of the library without code. It has four views:
 - **Compare:** This view shows one word in all dictionaries of the language, with all variants.
 - **Dictionaries:** This view shows all 717 dictionaries, with their notation, size, model and test error rate. You can download each dictionary from this view.
 
-The window uses a small server on `127.0.0.1`. Only the window can use this server. The window keeps its preferences in `~/.config/agentg2p/ui.json`. On Linux, pywebview also uses GTK or Qt. If GTK and Qt are not installed, `agentg2p ui` opens your browser.
+The window needs the `ui` extra (pywebview). If pywebview is not installed, `agentg2p ui` opens your browser. On Linux, pywebview also uses GTK or Qt. If GTK and Qt are not installed, `agentg2p ui` opens your browser.
+
+The window uses a small server on `127.0.0.1`. Each call to the server must contain a random key (token). The server does not send the key. `agentg2p ui` gives the key only to the window, in the part of the address after `#`. Thus web pages, and the programs of other users on the computer, cannot use the server. A program that runs as you can use the server. But such a program can also read and change your files.
+
+With `--browser`, agentg2p shows the address with the key. To open the interface again, use this address. The address without the key does not open the interface.
+
+The window keeps its preferences in `~/.config/agentg2p/ui.json`.
 
 ## Data
 
-The dictionaries and models (1.6 GB in total) are on the [data-2026.12.02.2 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.02.2). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB. agentg2p checks each file against its SHA-256 hash.
+The dictionaries and models (1.6 GB in total) are on the [data-2026.12.04 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB.
+
+agentg2p checks each file against its SHA-256 hash in the manifest of the release (`manifest.json`). The code contains the SHA-256 hash of this manifest. Thus agentg2p uses only the data as it was published, also if a file on GitHub changes. The data files do not use pickle, so a data file cannot run code when agentg2p loads it.
 
 - agentg2p keeps the data in `~/.cache/agentg2p`. To use a different folder, set `AGENTG2P_DATA`.
 - To download data before you use it, run `agentg2p --download de fr ja`. To download all data, run `agentg2p --download-all`. In Python, use `agentg2p.download("de", "fr")`.
 - To stop all downloads, set `AGENTG2P_OFFLINE=1`.
-- If the data folder contains data from an older release, agentg2p changes it to the release of the code when it opens the folder. It downloads again only the files that changed.
+- To download from a different server, set `AGENTG2P_DATA_URL` to the address of the release files. Then you select the source of the data, and agentg2p does not compare the manifest with the hash in the code. It still checks each file against the manifest.
+- If the data folder contains data from an older release, agentg2p changes it to the release of the code when it opens the folder. It downloads again only the files that changed. If it cannot download the new manifest, it uses the installed files, but it does not download more files.
+- The FST files of `data-2026.12.04` have a new format without pickle. agentg2p 0.1.1 and older cannot read them, and agentg2p 0.1.2 does not read the older format. Thus do not use one data folder with agentg2p 0.1.1 and a newer version.
 
 ## Languages and dictionaries
 
@@ -153,6 +171,7 @@ The repository uses [uv](https://docs.astral.sh/uv/). The file `uv.lock` contain
 ```bash
 uv sync                          # make .venv with agentg2p and its dependencies
 uv sync --extra neural           # also install torch and transformers
+uv sync --extra ui               # also install pywebview (the desktop window)
 uv run python -m unittest discover -s tests
 AGENTG2P_TEST_BUNDLE=~/.cache/agentg2p uv run python -m unittest discover -s tests   # with a full data folder
 ```

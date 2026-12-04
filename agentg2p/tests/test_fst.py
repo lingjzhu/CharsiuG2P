@@ -15,8 +15,26 @@ os.environ.setdefault("AGENTG2P_OFFLINE", "1")  # tests never download
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agentg2p.fst import FSTModel  # noqa: E402
+import numpy as np  # noqa: E402
+
+from agentg2p import DataNotFound  # noqa: E402
+from agentg2p import g2p as g2p_mod  # noqa: E402
+from agentg2p.fst import FSTModel, OldFormatError  # noqa: E402
 from fst_fixtures import ISYMS, OSYMS, STATES, all_words, brute_force, write_fst  # noqa: E402
+
+UNPICKLED = []  # _Trap.__reduce__ appends here when a pickle runs code
+
+
+def _record(what):
+    UNPICKLED.append(what)
+    return what
+
+
+class _Trap(str):
+    """A symbol that runs code (``_record``) when it is unpickled."""
+
+    def __reduce__(self):
+        return _record, (str(self),)
 
 
 class ToyModelTest(unittest.TestCase):
@@ -83,6 +101,43 @@ class ToyModelTest(unittest.TestCase):
         for word in all_words("abc", 4):
             self.assertEqual(loaded.decode(word), self.model.decode(word))
         self.assertEqual(loaded.graphemes(), {"a", "b", "c", "\ue000", "\u2581"})
+        self.assertEqual((loaded.isyms, loaded.osyms), (self.model.isyms, self.model.osyms))
+        # Every array loads without pickle: the file has no object arrays.
+        with np.load(out, allow_pickle=False) as z:
+            self.assertEqual(sorted(z.files), sorted(
+                ["start", "final", "state_ptr", "n_eps", "ilabel", "olabel", "weight", "nextstate",
+                 "isyms_json", "osyms_json"]))
+            for name in z.files:
+                self.assertNotEqual(z[name].dtype, object, name)
+
+    def test_symbols_come_back_exactly(self):
+        m = self.model
+        odd = ["<eps>", "", "a", "\x00", "a\x00", "line\nbreak", '"q"', "\\", "\ud800", "你好", "😀"]
+        copy = FSTModel(m.start, m.final, m.state_ptr, m.n_eps, m.ilabel, m.olabel, m.weight,
+                        m.nextstate, odd, m.osyms)
+        out = Path(self.tmp.name) / "odd.npz"
+        copy.save(out)
+        self.assertEqual(FSTModel.load(out).isyms, odd)
+
+    def test_old_format_is_refused_without_unpickling(self):
+        # The format of agentg2p 0.1.1: symbol tables as object arrays, which load with pickle.
+        m = self.model
+        out = Path(self.tmp.name) / "old.npz"
+        np.savez_compressed(out, start=np.int64(m.start), final=m.final, state_ptr=m.state_ptr,
+                            n_eps=m.n_eps, ilabel=m.ilabel, olabel=m.olabel, weight=m.weight,
+                            nextstate=m.nextstate, isyms=np.array([_Trap(s) for s in m.isyms], dtype=object),
+                            osyms=np.array(m.osyms, dtype=object))
+        UNPICKLED.clear()
+        with np.load(out, allow_pickle=True) as z:  # the old loader: the file runs code
+            z["isyms"]
+        self.assertTrue(UNPICKLED)
+        UNPICKLED.clear()
+        with self.assertRaises(OldFormatError) as cm:
+            FSTModel.load(out)
+        self.assertIn("old format", str(cm.exception))
+        with self.assertRaises(DataNotFound):  # the error that G2P gives
+            g2p_mod._load_fst(str(out))
+        self.assertEqual(UNPICKLED, [])
 
 
 class RealModelTest(unittest.TestCase):

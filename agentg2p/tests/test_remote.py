@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Downloading data from a release: a toy bundle packed by tools/make_release.py, served via file://."""
 
+import contextlib
+import hashlib
 import io
 import json
 import os
@@ -17,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agentg2p import G2P, g2p as g2p_mod, remote  # noqa: E402
+from agentg2p import G2P, DataNotFound, g2p as g2p_mod, remote  # noqa: E402
 from agentg2p.assets import _catalog  # noqa: E402
 from agentg2p.lexicon import write_lexicon  # noqa: E402
 from test_g2p import make_bundle  # noqa: E402
@@ -58,6 +60,19 @@ class RemoteTest(unittest.TestCase):
         for cache in (_catalog, g2p_mod._load_lexicon, g2p_mod._load_fst):
             cache.cache_clear()
         return mock.patch.object(remote, "DATA_RELEASE", tag)
+
+    @contextlib.contextmanager
+    def official(self, out: Path, tag: str, pin: str = None):
+        """Serve the release in ``out`` as the GitHub release DATA_RELEASE ``tag``, with no
+        AGENTG2P_DATA_URL. MANIFEST_SHA256 is ``pin`` (default: the SHA-256 of its manifest)."""
+        pin = pin or hashlib.sha256((out / "manifest.json").read_bytes()).hexdigest()
+        os.environ.pop("AGENTG2P_DATA_URL", None)
+        remote._CHECKED.clear()
+        for cache in (_catalog, g2p_mod._load_lexicon, g2p_mod._load_fst):
+            cache.cache_clear()
+        with mock.patch.object(remote, "DATA_RELEASE", tag), mock.patch.object(remote, "MANIFEST_SHA256", pin), \
+                mock.patch.object(remote, "base_url", lambda: out.as_uri()):
+            yield
 
     def tearDown(self):
         for k, v in self.env.items():
@@ -109,16 +124,67 @@ class RemoteTest(unittest.TestCase):
         with self.use_release(root / "missing", "r3"), warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             self.assertEqual(G2P("abc", data_dir=self.data).word("cab"), ["c", "a", "b"])
-        self.assertTrue(any("continues to use r2" in str(w.message) for w in caught))
+        self.assertTrue(any("continues to use the installed files of r2" in str(w.message) for w in caught))
         manifest = json.loads((self.data / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["release"]["tag"], "r2")
 
-    def test_archives_come_from_the_release_of_the_manifest(self):
-        manifest = {"release": {"repo": "someone/data", "tag": "v0.0.9"}}
-        self.assertEqual(remote.release_url(manifest), self.release.as_uri())  # AGENTG2P_DATA_URL
-        os.environ.pop("AGENTG2P_DATA_URL")
-        self.assertEqual(remote.release_url(manifest), "https://github.com/someone/data/releases/download/v0.0.9")
-        self.assertEqual(remote.release_url({}), remote.base_url())
+    def test_pinned_manifest_downloads(self):
+        with self.official(self.release, "test"):
+            self.assertEqual(G2P("abc", data_dir=self.data).word("cab"), ["k", "a", "b"])
+        self.assertEqual((self.data / "manifest.json").read_bytes(), (self.release / "manifest.json").read_bytes())
+
+    def test_changed_manifest_on_github_is_refused(self):
+        good = hashlib.sha256((self.release / "manifest.json").read_bytes()).hexdigest()
+        manifest = json.loads((self.release / "manifest.json").read_text(encoding="utf-8"))
+        manifest["release"]["assets"]["dict__toy__abc.tar"]["sha256"] = "0" * 64  # a changed archive
+        (self.release / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.official(self.release, "test", pin=good), self.assertRaises(DataNotFound) as cm:
+            G2P("abc", data_dir=self.data)
+        self.assertIn("expects " + good, str(cm.exception))
+        self.assertFalse((self.data / "manifest.json").exists())
+        self.assertFalse((self.data / "lexicons").exists())
+
+    def test_changed_manifest_in_the_folder_is_replaced(self):
+        with self.official(self.release, "test"):
+            G2P("abc", data_dir=self.data).word("cab")
+        # A changed lexicon, with a manifest changed to agree with it.
+        lexicon = self.data / "lexicons" / "toy" / "abc.tsv.gz"
+        write_lexicon({"cab": [["e", "v", "i", "l"]]}, lexicon)
+        manifest = json.loads((self.data / "manifest.json").read_text(encoding="utf-8"))
+        manifest["release"]["assets"]["dict__toy__abc.tar"]["sha256"] = "1" * 64
+        (self.data / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.official(self.release, "test"), warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self.assertEqual(G2P("abc", data_dir=self.data).word("cab"), ["k", "a", "b"])
+        self.assertTrue(any("had changed" in str(w.message) for w in caught))
+        self.assertEqual((self.data / "manifest.json").read_bytes(), (self.release / "manifest.json").read_bytes())
+
+    def test_no_downloads_with_a_manifest_that_is_not_pinned(self):
+        root = Path(self.tmp.name)
+        self.make_release(root / "r1", "r1")
+        with self.official(root / "r1", "r1"):
+            G2P("abc", data_dir=self.data).word("cab")
+        # The code changes to release r2, but r2 cannot be downloaded: the r1 files stay usable,
+        # and agentg2p does not download with the r1 manifest.
+        with self.official(root / "missing", "r2", pin="2" * 64), warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self.assertEqual(G2P("abc", data_dir=self.data).word("cab"), ["k", "a", "b"])
+            with self.assertRaises(DataNotFound) as cm:
+                G2P("de", data_dir=self.data)
+        self.assertTrue(any("installed files of r1" in str(w.message) for w in caught))
+        self.assertIn("not the manifest of data release r2", str(cm.exception))
+
+    def test_the_manifest_does_not_select_the_url(self):
+        # The manifest names a different repository and tag; the archives still come from DATA_RELEASE.
+        manifest = json.loads((self.release / "manifest.json").read_text(encoding="utf-8"))
+        manifest["release"].update(repo="someone/else", tag="test")
+        (self.release / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.official(self.release, "test"):
+            self.assertEqual(G2P("abc", data_dir=self.data).word("cab"), ["k", "a", "b"])
+        self.assertFalse(hasattr(remote, "release_url"))
+        os.environ.pop("AGENTG2P_DATA_URL", None)
+        self.assertEqual(remote.base_url(),
+                         f"https://github.com/{remote.REPO}/releases/download/{remote.DATA_RELEASE}")
 
     def test_checksum_mismatch_is_refused(self):
         path = self.release / "dict__toy__abc.tar"

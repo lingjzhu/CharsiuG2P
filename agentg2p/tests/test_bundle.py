@@ -43,6 +43,25 @@ class BundleTest(unittest.TestCase):
             self.assertGreater(d["words"], 0)
         self.assertEqual(len(ids), 717)
 
+    def test_fst_files_load_without_pickle(self):
+        # Only the .npy headers: each array must be numeric (no object arrays, which load with pickle).
+        import zipfile
+        import numpy.lib.format as npy
+        n = 0
+        for d in self.manifest["dictionaries"]:
+            if not d["fst"]:
+                continue
+            with zipfile.ZipFile(BUNDLE / d["fst"]) as z:
+                names = set(z.namelist())
+                self.assertIn("isyms_json.npy", names, d["id"])
+                for name in names:
+                    with z.open(name) as f:
+                        version = npy.read_magic(f)
+                        header = npy.read_array_header_1_0 if version == (1, 0) else npy.read_array_header_2_0
+                        self.assertFalse(header(f)[2].hasobject, f"{d['id']}: {name}")
+            n += 1
+        self.assertEqual(n, sum(1 for d in self.manifest["dictionaries"] if d["fst"]))
+
     def test_backend_has_the_fewest_phone_errors(self):
         # Ties go to the FST, then to the per-source ByT5 model; FST scores from a
         # rounded report count the fewest errors that the report allows.
