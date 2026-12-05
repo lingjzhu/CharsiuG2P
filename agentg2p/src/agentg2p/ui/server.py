@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .. import __version__, remote
-from .. import byt5 as byt5_mod
+from ..g2p import NO_RUNTIME, resolve_runtime
 from ..assets import Catalog, DataNotFound, DictionaryInfo, get_catalog
 from ..g2p import G2P
 from ..langcodes import CODE_NAMES, ISO1_TO_3
@@ -84,6 +84,14 @@ class Api:
         self.window = None          # set by the launcher when a native window exists
         self._g2p: Dict[tuple, G2P] = {}
         self._lock = threading.RLock()
+        self._runtime: Optional[str] = None
+        self._runtime_known = False
+
+    def runtime(self) -> Optional[str]:
+        """Return the ByT5 runtime of the G2P objects of this server ("torch", "onnx" or None)."""
+        if not self._runtime_known:
+            self._runtime, self._runtime_known = resolve_runtime(), True
+        return self._runtime
 
     # ---- helpers -----------------------------------------------------------------
 
@@ -96,11 +104,13 @@ class Api:
 
     def _info(self, d: DictionaryInfo) -> dict:
         catalog = self._catalog()
-        score = d.scores.get(d.backend, {})
+        runtime = self.runtime()
+        backend = d.backend_for(runtime)
+        score = d.score(backend, runtime)
         size = catalog.manifest.get("release", {}).get("assets", {}).get(d.asset or "", {}).get("size")
         return {"id": d.id, "name": d.name, "lang": d.lang, "language": language_name(d.lang),
                 "source": SOURCES.get(d.source, d.source), "notation": notation(d),
-                "words": d.words, "model": model_label(d.backend), "per": score.get("per"),
+                "words": d.words, "model": model_label(backend), "per": score.get("per"),
                 "n_test": score.get("n_test"), "installed": catalog.installed(d), "size": size}
 
     def _resolve(self, dictionary: str) -> DictionaryInfo:
@@ -118,8 +128,7 @@ class Api:
             except DataNotFound as e:
                 raise self._download_error(self._resolve(dictionary), e) from e
             except ImportError as e:
-                raise UserError("ByT5 is not installed. Install it with: "
-                                "pip install 'agentg2p[neural]'", str(e)) from e
+                raise UserError(f"ByT5 is not installed. Install it with: {NO_RUNTIME}", str(e)) from e
         return self._g2p[key]
 
     @staticmethod
@@ -156,9 +165,9 @@ class Api:
 
     def _notes(self, g2p: G2P, backend: str) -> List[str]:
         wanted = g2p.backends[0]
-        if wanted != "fst" and not byt5_mod.available():
+        if wanted != "fst" and g2p.runtime is None:
             return ["ByT5 is not installed, so the FST transcribes words that are not in the "
-                    "dictionary. Install it with: pip install 'agentg2p[neural]'"]
+                    f"dictionary. Install it with: {NO_RUNTIME}"]
         return []
 
     def _row(self, g2p: G2P, text: str, phones, variants, source) -> dict:
@@ -168,8 +177,9 @@ class Api:
     # ---- API ---------------------------------------------------------------------
 
     def info(self) -> dict:
+        runtime = self.runtime()
         return {"version": __version__, "data_release": remote.DATA_RELEASE,
-                "byt5": byt5_mod.available(), "window": self.window is not None}
+                "byt5": runtime is not None, "runtime": runtime, "window": self.window is not None}
 
     def languages(self) -> List[dict]:
         catalog = self._catalog()

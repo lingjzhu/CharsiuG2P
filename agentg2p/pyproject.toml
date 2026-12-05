@@ -13,7 +13,7 @@ license-files = ["LICENSE", "DATA_LICENSE.md"]
 requires-python = ">=3.9"
 dependencies = ["numpy>=1.21", "certifi>=2017.4.17"]
 keywords = ["g2p", "grapheme-to-phoneme", "phonetics", "IPA", "pronunciation", "phonetisaurus", "byt5",
-            "multilingual", "text-to-speech"]
+            "onnx", "multilingual", "text-to-speech"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -33,6 +33,8 @@ classifiers = [
 
 [project.optional-dependencies]
 neural = ["torch>=2.0", "transformers>=4.40", "safetensors"]
+# ByT5 without torch: the int8 ONNX models, with onnxruntime (CPU).
+onnx = ["onnxruntime>=1.16"]
 # The native desktop window. Without it, `agentg2p ui` opens the interface in the browser.
 ui = ["pywebview>=5"]
 
@@ -41,15 +43,15 @@ Homepage = "https://github.com/extreme-coder/agentg2p-lib"
 Source = "https://github.com/extreme-coder/agentg2p-lib"
 Issues = "https://github.com/extreme-coder/agentg2p-lib/issues"
 Changelog = "https://github.com/extreme-coder/agentg2p-lib/blob/main/CHANGELOG.md"
-Data = "https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04"
+Data = "https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04.2"
 
 [project.scripts]
 agentg2p = "agentg2p.cli:main"
 
 [tool.uv.build-backend]
 # The wheel gets all of src/agentg2p, with the desktop window's page, script, stylesheet
-# and fonts (with their OFL licenses). The sdist also gets the tests (with their fixtures
-# and the release tool that test_remote.py runs) and the release docs. macOS folder files
-# stay out of both.
-source-include = ["tests/*.py", "tools/*.py", "CHANGELOG.md", "RELEASING.md"]
+# and fonts (with their OFL licenses). The sdist also gets the tests (with their fixtures,
+# also the ONNX graphs of tests/fixtures/onnx, and the release tool that test_remote.py
+# runs) and the release docs. macOS folder files stay out of both.
+source-include = ["tests/*.py", "tests/fixtures/onnx/**", "tools/*.py", "CHANGELOG.md", "RELEASING.md"]
 source-exclude = [".DS_Store"]

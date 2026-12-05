@@ -21,15 +21,19 @@ For each word, agentg2p does these steps:
 pip install git+https://github.com/extreme-coder/agentg2p-lib
 ```
 
-This installs dictionary lookup and the FST models. It does not install torch or the desktop window.
+This installs dictionary lookup and the FST models. It does not install a ByT5 runtime or the desktop window.
 
-For the ByT5 models, install the `neural` extra. The extra adds torch and transformers. For some languages, for example Korean, ByT5 is more accurate than the FST.
+For the ByT5 models, install one of two extras. For some languages, for example Korean, ByT5 is more accurate than the FST.
+
+- `onnx`: onnxruntime, and the ByT5 models in ONNX format with int8 weights (8.3 MB for each model). This extra is smaller and faster. Its output is almost the same as the output of torch (refer to "Accuracy").
+- `neural`: torch and transformers, and the original ByT5 models (29 MB for each model).
 
 ```bash
+pip install "agentg2p[onnx] @ git+https://github.com/extreme-coder/agentg2p-lib"
 pip install "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-lib"
 ```
 
-Without the `neural` extra, the FST transcribes all words that are not in the dictionary.
+The onnxruntime package is approximately 11 to 28 MB. The torch package is approximately 74 to 890 MB, and on Linux, pip can also install the CUDA libraries. Without a ByT5 extra, the FST transcribes all words that are not in the dictionary. If torch and onnxruntime are both installed, agentg2p uses torch. To select the runtime, use `runtime=` (refer to "Use").
 
 For the desktop window, install the `ui` extra. The extra adds pywebview. Without the `ui` extra, `agentg2p ui` opens the same interface in your browser.
 
@@ -37,13 +41,13 @@ For the desktop window, install the `ui` extra. The extra adds pywebview. Withou
 pip install "agentg2p[ui] @ git+https://github.com/extreme-coder/agentg2p-lib"
 ```
 
-To install the two extras, use `agentg2p[neural,ui]`.
+To install two extras, use a comma, for example `agentg2p[onnx,ui]`.
 
 With [uv](https://docs.astral.sh/uv/), add agentg2p to your project with `uv add`:
 
 ```bash
 uv add "agentg2p @ git+https://github.com/extreme-coder/agentg2p-lib"
-uv add "agentg2p[neural] @ git+https://github.com/extreme-coder/agentg2p-lib"   # with the ByT5 models
+uv add "agentg2p[onnx] @ git+https://github.com/extreme-coder/agentg2p-lib"     # with the ByT5 models
 ```
 
 To use only the `agentg2p` command and the desktop window, install agentg2p as a uv tool:
@@ -71,6 +75,7 @@ agentg2p.languages()                         # all language tags
 agentg2p.dictionaries("eng")                 # all English dictionaries, the default first
 agentg2p.G2P(dictionary="wiktionary/eng_latn_us_broad")   # a specific dictionary
 agentg2p.G2P("fra", backend="fst")           # only this model: fst, byt5, byt5-pooled and others
+agentg2p.G2P("kor", runtime="onnx")          # the ByT5 runtime: auto (default), torch or onnx
 ```
 
 On the command line:
@@ -80,6 +85,7 @@ agentg2p -l de "Guten Morgen"
 agentg2p -l en-US --words < words.txt        # one output line per word: word<TAB>phones<TAB>source
 agentg2p --list                              # all language tags
 agentg2p --list eng                          # the dictionaries for one language, with test error rates
+agentg2p -l ko -r onnx "안녕하세요"            # -r: the ByT5 runtime (auto, torch or onnx)
 ```
 
 ## Desktop window
@@ -106,7 +112,7 @@ The window keeps its preferences in `~/.config/agentg2p/ui.json`.
 
 ## Data
 
-The dictionaries and models (1.6 GB in total) are on the [data-2026.12.04 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB, and a ByT5 model is 29 MB.
+The dictionaries and models (1.6 GB in total) are on the [data-2026.12.04.2 release](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04.2). agentg2p **downloads only the files that it uses, when it first uses them**. For example, the default German dictionary is approximately 17 MB. A ByT5 model is 8.3 MB for onnxruntime, or 29 MB for torch. agentg2p downloads only the model files of the runtime that it uses.
 
 agentg2p checks each file against its SHA-256 hash in the manifest of the release (`manifest.json`). The code contains the SHA-256 hash of this manifest. Thus agentg2p uses only the data as it was published, also if a file on GitHub changes. The data files do not use pickle, so a data file cannot run code when agentg2p loads it.
 
@@ -148,8 +154,9 @@ agentg2p checks each file against its SHA-256 hash in the manifest of the releas
 - **Fallback:** If the model of the dictionary gives no output for a word, the other model transcribes the word. ByT5 does this only if all letters of the word are in the dictionary. For a word in a different script, ByT5 gives the phones of a different convention (`Привет` in German gave `p rʲ ɪ vʲ e t̪`). Thus such a word gets no transcription: `None`, or `?` from `transcribe()`. If you give a model with `backend=`, only that model transcribes words.
 - **Values for each dictionary:** `agentg2p --list LANG` shows them. The manifest also contains them.
 - **FST decoder:** The decoder uses only Python and numpy. It does not use the Phonetisaurus binaries, which are for Linux only. On 81,628 test words from all 717 models, it gives the same output as `phonetisaurus-g2pfst`. There are only 411 differences. For each of these words, two outputs have the same path cost, and the two decoders select different outputs.
-- **ByT5 backend:** Its output is the same as the output of the original evaluation code on 6,000 of 6,000 test words.
-- **Speed (one CPU core):** The FST transcribes a word in approximately 0.2 ms. ByT5 transcribes a word in approximately 60 ms (in batches, with 5 beams).
+- **ByT5 with torch:** Its output is the same as the output of the original evaluation code on 6,000 of 6,000 test words.
+- **ByT5 with onnxruntime:** The ONNX models give the same output as torch if they use float32 weights: 6,000 of 6,000 test words. The released ONNX models have int8 weights. On all 2,086,584 test words of the four models, 99.62% of the outputs are the same as with torch. The phone error rate changes from 4.9780% to 4.9781% (all test words together). For each dictionary, the onnx runtime uses the model with the fewest phone errors of the int8 models. This is a different model for 13 dictionaries. onnxruntime calculates in float32, so the output of a word does not depend on the other words in a batch. On 400 test words, the output was the same with onnxruntime 1.16 and 1.32.
+- **Speed (one CPU core, Apple M3 Pro):** The FST transcribes a word in approximately 0.2 ms. ByT5 transcribes a word in approximately 23 ms with onnxruntime, and in 55 ms or more with torch (in batches of 64, with 5 beams).
 
 ## Limits
 
@@ -170,6 +177,7 @@ The repository uses [uv](https://docs.astral.sh/uv/). The file `uv.lock` contain
 
 ```bash
 uv sync                          # make .venv with agentg2p and its dependencies
+uv sync --extra onnx             # also install onnxruntime
 uv sync --extra neural           # also install torch and transformers
 uv sync --extra ui               # also install pywebview (the desktop window)
 uv run python -m unittest discover -s tests

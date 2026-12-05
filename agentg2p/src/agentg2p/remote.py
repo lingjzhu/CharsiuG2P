@@ -2,8 +2,9 @@
 """Download the data from the GitHub release.
 
 The release contains ``manifest.json``, one archive for each dictionary
-(``dict__<source>__<name>.tar``: its lexicon and FST) and one archive for each
-ByT5 model (``byt5__<condition>.tar``). The manifest gives the size and the
+(``dict__<source>__<name>.tar``: its lexicon and FST), and two archives for each
+ByT5 model: ``byt5__<condition>.tar`` for torch, and ``byt5-onnx__<condition>.tar``
+for onnxruntime (since data-2026.12.04.2). The manifest gives the size and the
 SHA-256 of each archive. agentg2p downloads an archive only when it first uses
 the data in it. Then it checks the archive and unpacks it into the data folder
 (default ``~/.cache/agentg2p``).
@@ -38,12 +39,14 @@ import warnings
 from pathlib import Path, PurePosixPath
 from typing import Dict, Iterable, List, Optional, Union
 
+from .byt5_onnx import MODEL_FILES as ONNX_FILES
+
 REPO = "extreme-coder/agentg2p-lib"
-DATA_RELEASE = "data-2026.12.04"
+DATA_RELEASE = "data-2026.12.04.2"
 # The SHA-256 of manifest.json in DATA_RELEASE. The manifest gives the SHA-256 of each
 # archive, so this value fixes all data of the release. Change it together with
 # DATA_RELEASE (refer to RELEASING.md). tools/check_data_release.py compares it with GitHub.
-MANIFEST_SHA256 = "1e9a3ed74779382f4945abba8ccf813f199df3ea99ebdc84aba4174f4d6b49c2"
+MANIFEST_SHA256 = "69394b03e31d6ef4792e6af6f23f18128c5f0e6ed79c55fc0f1d8ebb5dd5f0be"
 USER_AGENT = "agentg2p-downloader"
 _CHECKED = set()  # data folders that update_data examined in this process
 
@@ -222,6 +225,9 @@ def _asset_files(manifest: dict) -> Dict[str, List[str]]:
     for m in manifest.get("models", {}).values():
         if m.get("asset"):
             files.setdefault(m["asset"], []).append(f"{m['path']}/model.safetensors")
+        onnx = m.get("onnx") or {}
+        if onnx.get("asset"):
+            files.setdefault(onnx["asset"], []).extend(f"{onnx['path']}/{f}" for f in ONNX_FILES)
     return files
 
 
@@ -300,18 +306,22 @@ def update_data(data_dir: Union[str, Path], quiet: bool = False) -> bool:
 
 def download(*langs: str, dictionaries: Iterable[str] = (), all_dictionaries: bool = False,
              neural: Optional[bool] = None, data_dir: Optional[Union[str, Path]] = None,
-             quiet: bool = False) -> Path:
+             quiet: bool = False, runtime: str = "auto") -> Path:
     """Download data before you use it. Without this call, agentg2p downloads data when it first uses it.
 
     ``langs``: languages (code or name). agentg2p downloads the default dictionary of each language.
     ``dictionaries``: dictionary IDs.
     ``all_dictionaries``: all dictionaries (approximately 1.5 GB).
     ``neural``: also download the ByT5 models that these dictionaries use. The
-    default is True only if torch and transformers are installed.
+    default is True only if a ByT5 runtime is installed.
+    ``runtime``: the ByT5 files to download. "auto": the files of the runtime
+    that ``G2P`` uses (refer to ``g2p.resolve_runtime``), or the torch files if no
+    runtime is installed. "torch" or "onnx": the files of this runtime. The
+    runtime does not have to be installed.
     Return the data folder.
     """
-    from . import byt5
     from .assets import Catalog
+    from .g2p import resolve_runtime
     data_dir = Path(data_dir) if data_dir else default_data_dir()
     if not (data_dir / "manifest.json").is_file():
         fetch_manifest(data_dir, quiet)
@@ -322,17 +332,27 @@ def download(*langs: str, dictionaries: Iterable[str] = (), all_dictionaries: bo
         chosen = list(catalog.dictionaries)
     else:
         chosen = [catalog.resolve(lang) for lang in langs] + [catalog.resolve(dictionary=d) for d in dictionaries]
+    if runtime in ("torch", "onnx"):
+        kind: Optional[str] = runtime  # the files only: the runtime does not have to be installed
+    elif runtime == "auto":
+        kind = resolve_runtime("auto")
+    else:
+        resolve_runtime(runtime)  # raises ValueError
     if neural is None:
-        neural = byt5.available()
+        neural = kind is not None
+    kind = kind or "torch"
     models = set()
     for d in chosen:
         if not catalog.installed(d):
             fetch_asset(d.asset, data_dir, catalog.manifest, quiet, pinned_manifest=catalog.pinned)
-        if neural and d.backend in catalog.models:
-            models.add(d.backend)
+        backend = d.backend_for(kind)
+        if neural and backend in catalog.models:
+            models.add(backend)
     for name in sorted(models if not all_dictionaries else (catalog.models if neural else ())):
-        if not catalog.model_installed(name):
-            fetch_asset(catalog.models[name]["asset"], data_dir, catalog.manifest, quiet,
-                        pinned_manifest=catalog.pinned)
+        if not catalog.model_installed(name, kind):
+            entry = catalog.models[name].get("onnx") if kind == "onnx" else catalog.models[name]
+            if not entry or not entry.get("asset"):
+                raise DownloadError(f"ByT5 model {name}: this data release has no files for the {kind} runtime")
+            fetch_asset(entry["asset"], data_dir, catalog.manifest, quiet, pinned_manifest=catalog.pinned)
     _log(f"data ready in {data_dir}", quiet)
     return data_dir

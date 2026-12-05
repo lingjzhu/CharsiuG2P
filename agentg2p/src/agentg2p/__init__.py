@@ -4,9 +4,9 @@
 agentg2p finds each word in the dictionary first. For a word that is not in
 the dictionary, it uses a trained model. Each dictionary uses the model with
 the better score on its held-out test set. This model is a Phonetisaurus FST
-(decoded with Python and numpy only) or a ByT5 model (torch and transformers
-are necessary). agentg2p downloads data from the GitHub release when it first
-uses the data. To download data before you use it, use
+(decoded with Python and numpy only) or a ByT5 model (onnxruntime, or torch
+and transformers, are necessary). agentg2p downloads data from the GitHub
+release when it first uses the data. To download data before you use it, use
 ``agentg2p.download("de")``.
 
     import agentg2p
@@ -34,14 +34,14 @@ __all__ = ["G2P", "Token", "DictionaryInfo", "FSTModel", "Lexicon", "DataNotFoun
 
 
 @lru_cache(maxsize=16)
-def _cached(lang, dictionary, source, backend, data_dir) -> G2P:
-    return G2P(lang, dictionary=dictionary, source=source, backend=backend, data_dir=data_dir)
+def _cached(lang, dictionary, source, backend, data_dir, runtime) -> G2P:
+    return G2P(lang, dictionary=dictionary, source=source, backend=backend, data_dir=data_dir, runtime=runtime)
 
 
 def load(lang: Optional[str] = None, *, dictionary: Optional[str] = None, source: Optional[str] = None,
-         backend: str = "auto", data_dir: Optional[Union[str, Path]] = None) -> G2P:
+         backend: str = "auto", data_dir: Optional[Union[str, Path]] = None, runtime: str = "auto") -> G2P:
     """Return a cached G2P for a language (code or English name) or a dictionary ID."""
-    return _cached(lang, dictionary, source, backend, str(data_dir) if data_dir else None)
+    return _cached(lang, dictionary, source, backend, str(data_dir) if data_dir else None, runtime)
 
 
 def transcribe(text: str, lang: Optional[str] = None, **kwargs) -> str:
@@ -49,7 +49,7 @@ def transcribe(text: str, lang: Optional[str] = None, **kwargs) -> str:
 
     The keyword arguments go to ``load`` and ``G2P.transcribe``.
     """
-    load_keys = {"dictionary", "source", "backend", "data_dir"}
+    load_keys = {"dictionary", "source", "backend", "data_dir", "runtime"}
     g2p = load(lang, **{k: v for k, v in kwargs.items() if k in load_keys})
     return g2p.transcribe(text, **{k: v for k, v in kwargs.items() if k not in load_keys})
 

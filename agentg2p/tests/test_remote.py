@@ -32,12 +32,18 @@ class RemoteTest(unittest.TestCase):
         self.bundle, self.release, self.data = root / "bundle", root / "release", root / "data"
         self.bundle.mkdir()
         make_bundle(self.bundle)
-        # make_release needs a ByT5 folder for every model in the manifest.
+        # make_release needs a ByT5 folder for every model in the manifest, and the
+        # ONNX files for a model with an "onnx" entry (placeholders: these tests do not run them).
         model_dir = self.bundle / "byt5" / "missing"
         model_dir.mkdir(parents=True)
         (model_dir / "config.json").write_text("{}")
+        onnx_dir = self.bundle / "byt5-onnx" / "missing"
+        onnx_dir.mkdir(parents=True)
+        for name in ("encoder.onnx", "decoder.onnx"):
+            (onnx_dir / name).write_bytes(name.encode())
         manifest = json.loads((self.bundle / "manifest.json").read_text())
         manifest["models"]["byt5-pooled"]["condition"] = "pooled"
+        manifest["models"]["byt5-pooled"]["onnx"] = {"path": "byt5-onnx/missing"}
         for d in manifest["dictionaries"]:  # resolution-only entries get a placeholder lexicon
             if not (self.bundle / d["lexicon"]).exists():
                 write_lexicon({"x": [["x"]]}, self.bundle / d["lexicon"])
@@ -99,6 +105,29 @@ class RemoteTest(unittest.TestCase):
         self.assertTrue((self.data / "lexicons" / "toy" / "abc.tsv.gz").is_file())
         os.environ["AGENTG2P_OFFLINE"] = "1"  # everything needed is local now
         self.assertEqual(G2P("abc", data_dir=self.data).word("ab"), ["x", "z"])
+
+    def test_download_the_onnx_files(self):
+        manifest = json.loads((self.release / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["models"]["byt5-pooled"]["onnx"]["asset"], "byt5-onnx__pooled.tar")
+        self.assertIn("byt5-onnx__pooled.tar", manifest["release"]["assets"])
+        remote.download("de", data_dir=self.data, neural=True, runtime="onnx", quiet=True)
+        for name in ("encoder.onnx", "decoder.onnx"):
+            self.assertEqual((self.data / "byt5-onnx" / "missing" / name).read_bytes(), name.encode())
+        self.assertFalse((self.data / "byt5").exists())  # not the torch files
+
+    def test_new_data_release_replaces_a_changed_onnx_model(self):
+        root = Path(self.tmp.name)
+        self.make_release(root / "r1", "r1")
+        with self.use_release(root / "r1", "r1"):
+            remote.download("de", data_dir=self.data, neural=True, runtime="onnx", quiet=True)
+        encoder = self.data / "byt5-onnx" / "missing" / "encoder.onnx"
+        self.assertTrue(encoder.is_file())
+        (self.bundle / "byt5-onnx" / "missing" / "decoder.onnx").write_bytes(b"new")
+        self.make_release(root / "r2", "r2")
+        with self.use_release(root / "r2", "r2"):
+            self.assertEqual(G2P("de", data_dir=self.data).info.id, "toy/deu")  # opens the folder: update
+        self.assertFalse(encoder.exists())  # the archive changed: removed, downloaded again on use
+        self.assertTrue((self.data / "lexicons" / "toy" / "deu.tsv.gz").is_file())  # unchanged archive
 
     def test_new_data_release_replaces_changed_archives(self):
         root = Path(self.tmp.name)

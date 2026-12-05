@@ -13,7 +13,7 @@ os.environ.setdefault("AGENTG2P_OFFLINE", "1")  # tests never download
 sys.path.insert(0, str(ROOT / "src"))
 
 import agentg2p  # noqa: E402
-from agentg2p import byt5  # noqa: E402
+from agentg2p import byt5, byt5_onnx  # noqa: E402
 
 BUNDLE = Path(os.environ.get("AGENTG2P_TEST_BUNDLE", ROOT / "no-bundle"))
 
@@ -29,14 +29,18 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(set(models), {"byt5-pooled", "byt5-mfa", "byt5-wiktionary", "byt5-charsiu"})
         for m in models.values():
             self.assertTrue((BUNDLE / m["path"] / "model.safetensors").is_file())
+            for f in byt5_onnx.MODEL_FILES:
+                self.assertTrue((BUNDLE / m["onnx"]["path"] / f).is_file())
         ids = set()
         for d in self.manifest["dictionaries"]:
             self.assertNotIn(d["id"], ids)
+            self.assertEqual(d["id"], f"{d['source']}/{d['name']}")
             ids.add(d["id"])
             self.assertTrue((BUNDLE / d["lexicon"]).is_file(), d["id"])
             if d["fst"]:
                 self.assertTrue((BUNDLE / d["fst"]).is_file(), d["id"])
             self.assertTrue(d["backend"] == "fst" or d["backend"] in models, d["id"])
+            self.assertTrue(d["backend_onnx"] == "fst" or d["backend_onnx"] in models, d["id"])
             if d["backend"] == "fst":
                 self.assertIsNotNone(d["fst"], d["id"])
             self.assertIn(d["backend"], d["scores"], d["id"])
@@ -61,6 +65,21 @@ class BundleTest(unittest.TestCase):
                         self.assertFalse(header(f)[2].hasobject, f"{d['id']}: {name}")
             n += 1
         self.assertEqual(n, sum(1 for d in self.manifest["dictionaries"] if d["fst"]))
+
+    def test_onnx_backend_has_the_fewest_phone_errors(self):
+        # The same rule as the backend, with the scores of the int8 ONNX models.
+        for d in self.manifest["dictionaries"]:
+            s = d["scores"]
+            for k in s:
+                if k.startswith("byt5"):
+                    self.assertEqual(s[k]["onnx"]["n_phones"], s[k]["n_phones"], (d["id"], k))
+            view = {k: (v["onnx"] if k.startswith("byt5") else v) for k, v in s.items()}
+            order = [k for k in ("fst", f"byt5-{d['source']}", "byt5-pooled")
+                     if k in view and (k != "fst" or d["fst"])]
+            if not order:
+                continue
+            best = min(order, key=lambda k: (view[k]["phone_errors"], order.index(k)))
+            self.assertEqual(d["backend_onnx"], best, d["id"])
 
     def test_backend_has_the_fewest_phone_errors(self):
         # Ties go to the FST, then to the per-source ByT5 model; FST scores from a
@@ -137,11 +156,13 @@ class BundleTest(unittest.TestCase):
             tok = [t for t in fst("Schmetterlingsflügelchen") if t.is_word][0]
             self.assertEqual(tok.source, "fst")
             self.assertTrue(tok.phones)
-            if byt5.available():
-                nn = agentg2p.G2P(dictionary="wiktionary/deu_latn_broad", backend="byt5", data_dir=BUNDLE)
+            runtimes = [r for r, ok in (("torch", byt5.available()), ("onnx", byt5_onnx.available())) if ok]
+            for runtime in runtimes:
+                nn = agentg2p.G2P(dictionary="wiktionary/deu_latn_broad", backend="byt5", runtime=runtime,
+                                  data_dir=BUNDLE)
                 tok = [t for t in nn("Schmetterlingsflügelchen") if t.is_word][0]
-                self.assertEqual(tok.source, "byt5")
-                self.assertTrue(tok.phones)
+                self.assertEqual(tok.source, "byt5", runtime)
+                self.assertTrue(tok.phones, runtime)
 
     def test_fallback_keeps_the_convention(self):
         # German MFA uses the FST. Its ByT5 fallback gave Russian phones for Cyrillic:

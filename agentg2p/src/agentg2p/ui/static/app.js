@@ -844,7 +844,7 @@ function renderModelOpts() {
   $("#model-opts").replaceChildren(
     radio("auto", "Auto", d ? `The better model for ${d.name}: ${d.model}` : "The better model for this dictionary"),
     radio("fst", "FST", "Phonetisaurus model trained on this dictionary. Fast."),
-    radio("byt5", "ByT5", S.info?.byt5 ? "Neural model. Slower." : "Not installed. Add it with pip install 'agentg2p[neural]'", !S.info?.byt5),
+    radio("byt5", "ByT5", S.info?.byt5 ? `Neural model (${S.info.runtime === "onnx" ? "onnxruntime" : "torch"}). Slower.` : "Not installed. Add it with pip install 'agentg2p[onnx]'", !S.info?.byt5),
     h("div", { class: "sep" }),
     h("label", { class: "choice" }, h("input", { type: "checkbox", id: "lexicon-box", checked: S.lexicon }),
       h("span", {}, h("span", { text: "Look words up in the dictionary first" }),

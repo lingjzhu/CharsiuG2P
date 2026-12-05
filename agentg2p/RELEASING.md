@@ -3,7 +3,7 @@
 The code and the data have separate releases:
 
 - **Code:** PyPI has the code as the `agentg2p` package. The version is `version` in `pyproject.toml`, and `__version__` in `src/agentg2p/__init__.py` has the same value.
-- **Data:** A GitHub release contains the dictionaries and models. The current data release is [`data-2026.12.04`](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04). The first data release, `v0.1.0`, was also the first code release. The code downloads from the release in `DATA_RELEASE` in `src/agentg2p/remote.py`. `MANIFEST_SHA256` in the same file is the SHA-256 of the `manifest.json` of this release.
+- **Data:** A GitHub release contains the dictionaries and models. The current data release is [`data-2026.12.04.2`](https://github.com/extreme-coder/agentg2p-lib/releases/tag/data-2026.12.04.2). The first data release, `v0.1.0`, was also the first code release. The code downloads from the release in `DATA_RELEASE` in `src/agentg2p/remote.py`. `MANIFEST_SHA256` in the same file is the SHA-256 of the `manifest.json` of this release.
 
 ## One-time PyPI configuration (trusted publishing, no API token)
 
@@ -58,12 +58,12 @@ Without trusted publishing, use a PyPI API token: `uv build --clear && UV_PUBLIS
 
 ## Release new data
 
-1. Build the data folder in the AgentG2P research project. The data folder must contain `manifest.json`, `lexicons/`, `fst/` and `byt5/`.
+1. Build the data folder in the AgentG2P research project. The data folder must contain `manifest.json`, `lexicons/`, `fst/`, `byt5/` and `byt5-onnx/`.
 2. Select the tag `data-YYYY.MM.DD` (the date of the build, the same as `version` in the manifest). For a second data release on the same day, add `.2` (`.3` for a third), for example `data-2026.12.02.2`. A data tag must start with `data-`. Then it cannot be the same as a code tag `vX.Y.Z`, and `publish.yml` does not upload the package for it.
 3. Pack the data folder:
    `uv run python tools/make_release.py --bundle <data folder> --out <release dir> --tag data-YYYY.MM.DD`
 
-   The tool shows the SHA-256 of `<release dir>/manifest.json`. Record this value for step 5.
+   The tool makes one archive for each dictionary, and two archives for each ByT5 model: `byt5__<condition>.tar` (torch) and `byt5-onnx__<condition>.tar` (onnxruntime). It shows the SHA-256 of `<release dir>/manifest.json`. Record this value for step 5.
 4. Upload the files to a draft release. Compare the names and sizes of the files on the release with the files in `<release dir>`. Then publish the release:
    ```bash
    gh release create data-YYYY.MM.DD --draft --latest --title "agentg2p data YYYY.MM.DD" --notes-file <notes>

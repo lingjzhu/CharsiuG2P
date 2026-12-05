@@ -1,8 +1,18 @@
 # Changelog
 
-`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.04`).
+`agentg2p.__version__` gives the code version. Data releases are separate GitHub releases. The code downloads data from the release in `agentg2p.remote.DATA_RELEASE` (now `data-2026.12.04.2`).
 
 ## 0.1.2 (not released)
+
+- New: ByT5 without torch. The new `onnx` extra installs onnxruntime: `pip install "agentg2p[onnx]"`. Then agentg2p runs the ByT5 models in ONNX format with int8 weights (8.3 MB for each model, against 29 MB for torch). Now:
+  - `runtime=` in `G2P`, `agentg2p.load` and `agentg2p.transcribe`, and `-r`/`--runtime` on the command line, select the ByT5 runtime: `auto` (torch if it is installed, then onnxruntime), `torch` or `onnx`. `agentg2p.download(..., runtime=...)` downloads the model files of a runtime.
+  - `agentg2p.byt5_onnx` contains a copy of the beam search of transformers 5.14, in numpy. With float32 weights, the ONNX models give the same output as torch on 6,000 of 6,000 test words.
+  - With the int8 weights, 99.62% of the outputs on all 2,086,584 test words are the same as with torch. The phone error rate changes from 4.9780% to 4.9781% (all test words together).
+  - For each dictionary, the onnx runtime uses the model with the fewest phone errors of the int8 models (`backend_onnx` in the manifest). This is a different model for 13 dictionaries.
+  - onnxruntime changes the int8 weights to float32 when it loads a model, and calculates in float32. Thus the output of a word does not depend on the other words in a batch. On 400 test words, onnxruntime 1.16 and 1.32 gave the same output. The weights do not use `DequantizeLinear`: onnxruntime 1.32 changed `DequantizeLinear` + `MatMul` into `MatMulNBits`, and gave logits up to 0.07 away from float32. Dynamic int8 quantization (int8 activations) was not faster, and changed 2.2% to 2.8% of the outputs on 3,000 test words of each model.
+  - Speed on one CPU core (Apple M3 Pro): approximately 23 ms for each word with onnxruntime, and 55 ms or more with torch.
+- New data release `data-2026.12.04.2`. It adds 4 archives `byt5-onnx__<condition>.tar` (8.3 MB each). The other 721 archives are the same as in `data-2026.12.04`. The manifest has the int8 scores (`scores[<model>].onnx`) and `backend_onnx`.
+- CI runs the tests with onnxruntime on Linux, macOS and Windows, with Python 3.9 and 3.13, and with the lowest permitted version (onnxruntime 1.16). The tests use a small trained T5 in ONNX format (`tests/fixtures/onnx`), with the output of transformers.
 
 - Security fix: the FST files kept their symbol tables as numpy object arrays, and agentg2p loaded them with `allow_pickle=True`. Thus a changed FST file could run code when agentg2p loaded it. This applies to all 717 FSTs of the data releases up to `data-2026.12.02.2`. Now:
   - The symbol tables are UTF-8 JSON text in `uint8` arrays (`isyms_json`, `osyms_json`). `FSTModel.load` uses `allow_pickle=False`.

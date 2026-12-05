@@ -13,6 +13,9 @@ If the selected backend is not available or gives no output, the pipeline
 uses the other backend. The output must keep the convention of the
 dictionary, so ByT5 transcribes such a word only if the dictionary has all its
 letters. If you select a backend, only that backend transcribes.
+
+ByT5 has two runtimes: torch and transformers (the ``neural`` extra), or
+onnxruntime with int8 weights (the ``onnx`` extra, refer to ``byt5_onnx.py``).
 """
 
 import threading
@@ -22,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Union
 
 from . import byt5 as byt5_mod
+from . import byt5_onnx
 from .assets import Catalog, DataNotFound, DictionaryInfo, get_catalog
 from .fst import FSTModel, OldFormatError
 from .lexicon import Lexicon, nfc
@@ -43,14 +47,43 @@ def _load_lexicon(path: str) -> Lexicon:
     return Lexicon.load(path)
 
 
-_byt5_cache: Dict[tuple, "byt5_mod.ByT5Model"] = {}
+RUNTIMES = ("auto", "torch", "onnx")
+NO_RUNTIME = "pip install 'agentg2p[onnx]' (onnxruntime) or pip install 'agentg2p[neural]' (torch)"
 
 
-def _load_byt5(path: str, device: Optional[str]) -> "byt5_mod.ByT5Model":
-    key = (path, device)
+def resolve_runtime(runtime: str = "auto") -> Optional[str]:
+    """Return the ByT5 runtime that ``runtime`` selects: "torch", "onnx", or None.
+
+    "auto" selects torch if torch and transformers are installed, then onnx if
+    onnxruntime is installed. If neither is installed, it gives None (no ByT5).
+    "torch" and "onnx" raise ImportError if their packages are not installed.
+    """
+    if runtime == "auto":
+        if byt5_mod.available():
+            return "torch"
+        return "onnx" if byt5_onnx.available() else None
+    if runtime == "torch":
+        if not byt5_mod.available():
+            raise ImportError("runtime 'torch' needs torch and transformers: pip install 'agentg2p[neural]'")
+        return runtime
+    if runtime == "onnx":
+        if not byt5_onnx.available():
+            raise ImportError("runtime 'onnx' needs onnxruntime: pip install 'agentg2p[onnx]'")
+        return runtime
+    raise ValueError(f"unknown runtime {runtime!r}: use one of {', '.join(RUNTIMES)}")
+
+
+_byt5_cache: Dict[tuple, object] = {}
+
+
+def _load_byt5(path: str, runtime: str, device: Optional[str]):
+    key = (path, runtime, device)
     with _lock:
         if key not in _byt5_cache:
-            _byt5_cache[key] = byt5_mod.ByT5Model(path, device=device)
+            if runtime == "onnx":
+                _byt5_cache[key] = byt5_onnx.OnnxByT5Model(path)
+            else:
+                _byt5_cache[key] = byt5_mod.ByT5Model(path, device=device)
         return _byt5_cache[key]
 
 
@@ -67,24 +100,30 @@ class G2P:
     dictionary: a dictionary ID, for example "mfa/german_mfa". It has priority over ``lang``.
     source: use only the dictionaries from this source or source tag ("mfa", "wikipron-broad").
         If the dictionary has a different source, G2P raises KeyError.
-    backend: "auto" (the backend that the build selected for this dictionary, and the
-        other backend for the words that it cannot transcribe), "fst", "byt5" (the ByT5
-        model that the build selected, or the pooled model), or a model name, for example
-        "byt5-pooled". If you give a backend, only that backend transcribes.
+    backend: "auto" (the backend that the build selected for this dictionary and the
+        runtime, and the other backend for the words that it cannot transcribe), "fst",
+        "byt5" (the ByT5 model that the build selected, or the pooled model), or a model
+        name, for example "byt5-pooled". If you give a backend, only that backend transcribes.
     use_lexicon: if False, do not use the dictionary (model only).
     data_dir: the data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p).
+    runtime: the software that runs ByT5. "auto" (torch if it is installed, then
+        onnxruntime), "torch" (torch and transformers, the ``neural`` extra) or "onnx"
+        (onnxruntime with int8 weights, the ``onnx`` extra). Refer to ``resolve_runtime``.
     device: the torch device for ByT5 (default: CUDA if it is available, or CPU).
+        The onnx runtime uses only the CPU.
     """
 
     def __init__(self, lang: Optional[str] = None, *, dictionary: Optional[str] = None,
                  source: Optional[str] = None, backend: str = "auto", use_lexicon: bool = True,
-                 data_dir: Optional[Union[str, Path]] = None, device: Optional[str] = None):
+                 data_dir: Optional[Union[str, Path]] = None, runtime: str = "auto",
+                 device: Optional[str] = None):
         self.catalog: Catalog = get_catalog(data_dir)
         self.info: DictionaryInfo = self.catalog.resolve(lang, dictionary, source)
         self.catalog.ensure_dictionary(self.info)  # downloads lexicon + FST on first use
         self.lexicon: Optional[Lexicon] = (
             _load_lexicon(str(self.catalog.path(self.info.lexicon))) if use_lexicon else None)
         self.segmenter = Segmenter(self.lexicon)
+        self.runtime: Optional[str] = resolve_runtime(runtime)
         self.device = device
         self._alphabet = frozenset(self.info.alphabet)
         self._fst_keeps: Optional[Callable[[str], bool]] = None
@@ -92,21 +131,23 @@ class G2P:
         self._warned = set()
 
     def __repr__(self) -> str:
-        return f"G2P({self.info.id!r}, lang={self.info.lang!r}, backends={self.backends})"
+        return (f"G2P({self.info.id!r}, lang={self.info.lang!r}, backends={self.backends}, "
+                f"runtime={self.runtime!r})")
 
     # ---- backends -------------------------------------------------------------
 
     def _byt5_choice(self) -> str:
-        if self.info.backend.startswith("byt5"):
-            return self.info.backend
+        first = self.info.backend_for(self.runtime)
+        if first.startswith("byt5"):
+            return first
         scored = [k for k in self.info.scores if k.startswith("byt5") and k in self.catalog.models]
         if scored:
-            return min(scored, key=lambda k: self.info.scores[k].get("per", 9e9))
+            return min(scored, key=lambda k: self.info.score(k, self.runtime).get("per", 9e9))
         return "byt5-pooled"
 
     def _backend_order(self, backend: str) -> List[str]:
         if backend == "auto":
-            first = self.info.backend
+            first = self.info.backend_for(self.runtime)
             return [first, self._byt5_choice() if first == "fst" else "fst"]
         if backend == "byt5":
             name = self._byt5_choice()
@@ -115,9 +156,8 @@ class G2P:
         else:
             raise ValueError(f"unknown backend {backend!r}: use auto, fst, byt5 or one of "
                              f"{sorted(self.catalog.models)}")
-        if name != "fst" and not byt5_mod.available():
-            raise ImportError(f"backend {backend!r} needs torch and transformers: "
-                              "pip install 'agentg2p[neural]'")
+        if name != "fst" and self.runtime is None:
+            raise ImportError(f"backend {backend!r} needs a ByT5 runtime: {NO_RUNTIME}")
         return [name]  # the backend that the caller selected, with no fallback
 
     def _usable(self, name: str) -> bool:
@@ -125,13 +165,13 @@ class G2P:
             return bool(self.info.fst) and self.catalog.path(self.info.fst).is_file()
         if name not in self.catalog.models:
             return False
-        if not byt5_mod.available():
-            if "torch" not in self._warned:
-                self._warned.add("torch")
-                warnings.warn("torch/transformers not installed; using the FST for words not in "
-                              "the dictionary (pip install 'agentg2p[neural]' for ByT5)")
+        if self.runtime is None:
+            if "runtime" not in self._warned:
+                self._warned.add("runtime")
+                warnings.warn("no ByT5 runtime is installed, so the FST transcribes the words that are "
+                              f"not in the dictionary. For ByT5: {NO_RUNTIME}")
             return False
-        return self.catalog.ensure_model(name)  # downloads the model on first use
+        return self.catalog.ensure_model(name, self.runtime)  # downloads the model on first use
 
     def _fst(self) -> FSTModel:
         return _load_fst(str(self.catalog.path(self.info.fst)))
@@ -198,7 +238,7 @@ class G2P:
         if name == "fst":
             fst = self._fst()
             return [fst.decode(f) for f in forms]
-        model = _load_byt5(str(self.catalog.path(self.catalog.models[name]["path"])), self.device)
+        model = _load_byt5(str(self.catalog.model_dir(name, self.runtime)), self.runtime, self.device)
         return model.predict([(self.info.lang, self.info.source_tag, f) for f in forms])
 
     def predict(self, words: Iterable[str]) -> List[Optional[List[str]]]:

@@ -59,6 +59,17 @@ class ApiTest(ToyBundle):
         self.assertTrue(dicts[0]["default"])
         self.assertEqual(sum(d["default"] for d in dicts), 1)
 
+    def test_info_and_dictionaries_follow_the_runtime(self):
+        from agentg2p import byt5, byt5_onnx
+        for torch, onnx, runtime in ((True, True, "torch"), (False, True, "onnx"), (False, False, None)):
+            with mock.patch.object(byt5, "available", return_value=torch), \
+                    mock.patch.object(byt5_onnx, "available", return_value=onnx):
+                api = ui_server.Api(self.root)
+                info = api.info()
+                self.assertEqual((info["byt5"], info["runtime"]), (runtime is not None, runtime))
+                deu = api.dictionaries("deu")[0]
+            self.assertEqual((deu["model"], deu["per"]), ("ByT5", 0.2))  # no ONNX scores in the toy manifest
+
     def test_transcribe_marks_sources_and_flags(self):
         rows = self.api.transcribe("toy/abc", "cab abd zzz 9")["rows"]
         got = [(r["kind"], r["text"], r["phones"], r["source"]) for r in rows]

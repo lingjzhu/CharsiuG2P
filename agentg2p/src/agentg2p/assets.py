@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Find the data folder, and select a dictionary for a language.
 
-The data folder contains manifest.json, lexicons/, fst/ and byt5/. agentg2p
+The data folder contains manifest.json, lexicons/, fst/, byt5/ and byt5-onnx/. agentg2p
 uses the first of these folders that contains manifest.json: the ``data_dir``
 argument, $AGENTG2P_DATA, ~/.cache/agentg2p. If you give ``data_dir``,
 agentg2p uses only that folder. If no folder contains manifest.json, agentg2p
@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 
 from . import remote
+from .byt5_onnx import MODEL_FILES as ONNX_FILES
 from .langcodes import MACRO_MEMBERS, name_of, normalize_code
 
 ENV_VAR = "AGENTG2P_DATA"
@@ -76,6 +77,9 @@ class DictionaryInfo:
     words: int
     lexicon: str
     backend: str
+    # The backend for the onnx runtime: the same rule, with the scores of the int8 ONNX
+    # models (scores[<model>]["onnx"]). None in manifests before data-2026.12.04.2.
+    backend_onnx: Optional[str] = None
     # The characters of the dictionary's words. The FST can know fewer (G2P._known).
     alphabet: str = ""
     # Entries that are words of running text (text.is_text_entry). None in older manifests.
@@ -90,6 +94,15 @@ class DictionaryInfo:
     @property
     def language(self) -> str:
         return name_of(self.lang)
+
+    def backend_for(self, runtime: Optional[str]) -> str:
+        """Return the backend that the build selected for a ByT5 runtime ("torch", "onnx" or None)."""
+        return self.backend_onnx if runtime == "onnx" and self.backend_onnx else self.backend
+
+    def score(self, backend: str, runtime: Optional[str] = None) -> dict:
+        """Return the test scores of a backend. For a ByT5 model and the onnx runtime: the int8 scores, if known."""
+        s = self.scores.get(backend, {})
+        return s.get("onnx", s) if runtime == "onnx" and backend != "fst" else s
 
     def summary(self) -> str:
         best = self.scores.get(self.backend, {})
@@ -122,8 +135,22 @@ class Catalog:
     def installed(self, d: DictionaryInfo) -> bool:
         return self.path(d.lexicon).is_file() and (not d.fst or self.path(d.fst).is_file())
 
-    def model_installed(self, name: str) -> bool:
-        return (self.path(self.models[name]["path"]) / "model.safetensors").is_file()
+    def model_dir(self, name: str, runtime: str = "torch") -> Path:
+        """Return the folder of a ByT5 model for a runtime ("torch" or "onnx")."""
+        m = self.models[name]
+        return self.path(m["onnx"]["path"] if runtime == "onnx" else m["path"])
+
+    def _model_entry(self, name: str, runtime: str) -> Optional[dict]:
+        """Return the manifest entry of the files of a model for a runtime, or None if the release has none."""
+        m = self.models[name]
+        return m.get("onnx") if runtime == "onnx" else m
+
+    def model_installed(self, name: str, runtime: str = "torch") -> bool:
+        if self._model_entry(name, runtime) is None:
+            return False
+        files = ONNX_FILES if runtime == "onnx" else ("model.safetensors",)
+        folder = self.model_dir(name, runtime)
+        return all((folder / f).is_file() for f in files)
 
     def ensure_dictionary(self, d: DictionaryInfo) -> None:
         """Download the lexicon and FST of the dictionary, if they are not in the data folder."""
@@ -136,11 +163,15 @@ class Catalog:
         except remote.DownloadError as e:
             raise DataNotFound(f"{d.id}: {e}") from e
 
-    def ensure_model(self, name: str) -> bool:
-        """Download a ByT5 model if it is not in the data folder. Return True if the model is available."""
-        if self.model_installed(name):
+    def ensure_model(self, name: str, runtime: str = "torch") -> bool:
+        """Download a ByT5 model for a runtime if it is not in the data folder. Return True if it is available."""
+        if self.model_installed(name, runtime):
             return True
-        asset = self.models[name].get("asset")
+        entry = self._model_entry(name, runtime)
+        if entry is None:
+            warnings.warn(f"ByT5 model {name}: this data release has no files for the {runtime} runtime")
+            return False
+        asset = entry.get("asset")
         if not asset or remote.offline():
             return False
         try:
@@ -148,7 +179,7 @@ class Catalog:
         except remote.DownloadError as e:
             warnings.warn(f"could not download ByT5 model {name}: {e}")
             return False
-        return True
+        return self.model_installed(name, runtime)
 
     def languages(self) -> List[str]:
         return sorted({d.lang for d in self.dictionaries})

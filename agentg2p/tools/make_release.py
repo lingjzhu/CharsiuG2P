@@ -3,11 +3,13 @@
 """
 Pack a built data folder into GitHub release assets.
 
-Input: a data folder (manifest.json, lexicons/, fst/, byt5/). The AgentG2P
-research repository builds it (src/agentg2p_build/bundle.py).
+Input: a data folder (manifest.json, lexicons/, fst/, byt5/, byt5-onnx/). The
+AgentG2P research repository builds it (src/agentg2p_build/bundle.py).
 Output folder:
 - dict__<source>__<name>.tar: the lexicon and FST of one dictionary.
-- byt5__<condition>.tar: one ByT5 model.
+- byt5__<condition>.tar: one ByT5 model, for torch.
+- byt5-onnx__<condition>.tar: the same model in ONNX format with int8 weights,
+  for onnxruntime (only for a model with an "onnx" entry in the manifest).
 - manifest.json: the data manifest. It gives the "asset" of each dictionary and
   model, and a "release" section with the size and SHA-256 of each asset.
 The tar files are deterministic (sorted, with zero mtimes and owners).
@@ -27,6 +29,7 @@ import tarfile
 from pathlib import Path
 
 REPO = "extreme-coder/agentg2p-lib"
+ONNX_FILES = ("encoder.onnx", "decoder.onnx")  # agentg2p.byt5_onnx.MODEL_FILES
 
 
 def add_file(tar: tarfile.TarFile, path: Path, arcname: str) -> None:
@@ -78,6 +81,15 @@ def main():
         files = [(f, f"{m['path']}/{f.name}") for f in sorted(folder.iterdir()) if f.is_file()]
         assets[name] = make_tar(out / name, files)
         m["asset"] = name
+        if m.get("onnx"):
+            onnx = m["onnx"]
+            name = f"byt5-onnx__{m['condition']}.tar"
+            files = [(bundle / onnx["path"] / f, f"{onnx['path']}/{f}") for f in ONNX_FILES]
+            for src, _ in files:
+                if not src.is_file():
+                    sys.exit(f"missing {src}")
+            assets[name] = make_tar(out / name, files)
+            onnx["asset"] = name
 
     manifest["release"] = {"repo": REPO, "tag": args.tag, "assets": assets}
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")

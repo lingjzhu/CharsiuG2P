@@ -16,7 +16,7 @@ import sys
 from . import __version__, dictionaries, languages, remote
 from .assets import DataNotFound, get_catalog
 from .remote import DownloadError, download
-from .g2p import G2P
+from .g2p import G2P, RUNTIMES
 
 
 def main(argv=None) -> int:
@@ -31,13 +31,17 @@ def main(argv=None) -> int:
     p.add_argument("-d", "--dictionary", help="dictionary ID, for example wiktionary/deu_latn_broad")
     p.add_argument("-s", "--source", help="use a dictionary from this source: mfa, wiktionary, charsiu or a source tag")
     p.add_argument("-b", "--backend", default="auto", help="auto, fst, byt5 or a model name")
+    p.add_argument("-r", "--runtime", default="auto", choices=RUNTIMES,
+                   help="the software that runs ByT5: auto (torch if it is installed, then onnxruntime), "
+                        "torch or onnx")
     p.add_argument("--words", action="store_true", help="each input line is one word. Print the word, phones and source.")
     p.add_argument("--phone-sep", default="", help="text between the phones of a word (default: no text)")
     p.add_argument("--no-lexicon", action="store_true", help="use the model only, not the dictionary")
     p.add_argument("--list", nargs="?", const="", metavar="LANG",
                    help="show all language tags, or the dictionaries for LANG")
     p.add_argument("--download", nargs="+", metavar="LANG",
-                   help="download the default dictionary for LANG (and its ByT5 backend, if torch is installed)")
+                   help="download the default dictionary for LANG (and its ByT5 backend, if a ByT5 runtime "
+                        "is installed or --runtime is torch or onnx)")
     p.add_argument("--download-all", action="store_true", help="download all dictionaries (approximately 1.5 GB)")
     p.add_argument("--data-dir", help="data folder (default: $AGENTG2P_DATA, or ~/.cache/agentg2p)")
     p.add_argument("--version", action="version",
@@ -46,7 +50,9 @@ def main(argv=None) -> int:
 
     try:
         if args.download or args.download_all:
-            download(*(args.download or []), all_dictionaries=args.download_all, data_dir=args.data_dir)
+            neural = True if args.runtime != "auto" else None
+            download(*(args.download or []), all_dictionaries=args.download_all, data_dir=args.data_dir,
+                     neural=neural, runtime=args.runtime)
             return 0
         if args.list is not None:
             if args.list:
@@ -60,7 +66,7 @@ def main(argv=None) -> int:
         if not args.lang and not args.dictionary:
             p.error("give --lang or --dictionary")
         g2p = G2P(args.lang, dictionary=args.dictionary, source=args.source, backend=args.backend,
-                  use_lexicon=not args.no_lexicon, data_dir=args.data_dir)
+                  use_lexicon=not args.no_lexicon, data_dir=args.data_dir, runtime=args.runtime)
     except (DataNotFound, DownloadError, ImportError, KeyError, ValueError) as e:
         print(f"agentg2p: {e}", file=sys.stderr)
         return 2

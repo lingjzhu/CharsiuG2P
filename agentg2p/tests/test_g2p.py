@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agentg2p  # noqa: E402
-from agentg2p import G2P, byt5  # noqa: E402
+from agentg2p import G2P, byt5, byt5_onnx  # noqa: E402
 from agentg2p.assets import Catalog  # noqa: E402
 from agentg2p.cli import main as cli_main  # noqa: E402
 from agentg2p.fst import FSTModel  # noqa: E402
@@ -176,7 +176,8 @@ class G2PTest(unittest.TestCase):
         self.assertEqual(G2P("abc", data_dir=self.root).backends, ["fst", "byt5-pooled"])
         with self.assertRaises(ValueError):
             G2P("abc", data_dir=self.root, backend="nope")
-        with mock.patch.object(byt5, "available", return_value=False):
+        with mock.patch.object(byt5, "available", return_value=False), \
+                mock.patch.object(byt5_onnx, "available", return_value=False):
             with self.assertRaises(ImportError):                         # not the FST in its place
                 G2P("abc", data_dir=self.root, backend="byt5")
             err = io.StringIO()
