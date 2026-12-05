@@ -44,7 +44,7 @@ ui = [
 requires-dist = [
     { name = "certifi", specifier = ">=2017.4.17" },
     { name = "numpy", specifier = ">=1.21" },
-    { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.16" },
+    { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.17" },
     { name = "pywebview", marker = "extra == 'ui'", specifier = ">=5" },
     { name = "safetensors", marker = "extra == 'neural'" },
     { name = "torch", marker = "extra == 'neural'", specifier = ">=2.0" },

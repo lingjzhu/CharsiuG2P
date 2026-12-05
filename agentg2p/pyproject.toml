@@ -33,8 +33,9 @@ classifiers = [
 
 [project.optional-dependencies]
 neural = ["torch>=2.0", "transformers>=4.40", "safetensors"]
-# ByT5 without torch: the int8 ONNX models, with onnxruntime (CPU).
-onnx = ["onnxruntime>=1.16"]
+# ByT5 without torch: the int8 ONNX models, with onnxruntime (CPU). Not 1.16: its Linux
+# library asks for an executable stack, which current glibc refuses to load.
+onnx = ["onnxruntime>=1.17"]
 # The native desktop window. Without it, `agentg2p ui` opens the interface in the browser.
 ui = ["pywebview>=5"]
 
